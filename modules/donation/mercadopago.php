@@ -53,10 +53,12 @@ $description = mconfig('mercadopago_description');
 $tipoDeMoneda = mconfig('mercadopago_currency'); 
 $user = $accountInfo[_CLMN_USERNM_];
 $success = mconfig('mercadopago_return_url');  
-$returnApi = mconfig('mercadopago_api_return_url'); 
+$returnApi = trim((string)mconfig('mercadopago_api_return_url'));
+$returnApiParts = ($returnApi !== '') ? parse_url($returnApi) : false;
+$callbackReady = (filter_var($returnApi, FILTER_VALIDATE_URL) !== false && is_array($returnApiParts) && isset($returnApiParts['scheme'], $returnApiParts['host']) && strtolower($returnApiParts['scheme']) === 'https' && !isset($returnApiParts['user']) && !isset($returnApiParts['pass']));
 $packsAvailable = count($packs);
 $mercadopagoActive = (bool)mconfig('active');
-$paymentsReady = $mercadopagoActive && $token !== '';
+$paymentsReady = $mercadopagoActive && trim((string)$token) !== '' && $callbackReady;
 
 if($paymentsReady) {
     MercadoPago\SDK::setAccessToken($token);
@@ -65,7 +67,11 @@ if($paymentsReady) {
 echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></div>';  
 
         if(!$paymentsReady) {
-            message('warning', 'MercadoPago no está configurado o se encuentra desactivado.');
+            if($mercadopagoActive && trim((string)$token) !== '' && !$callbackReady) {
+                message('warning', 'Configura una URL HTTPS válida para las notificaciones de Mercado Pago desde el AdminCP.');
+            } else {
+                message('warning', 'MercadoPago no está configurado o se encuentra desactivado.');
+            }
         } elseif($packsAvailable === 0) {
             message('warning', 'No hay paquetes disponibles en MercadoPago.');
         } else {

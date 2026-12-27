@@ -6,7 +6,7 @@ source, installer, templates, modules, and database scripts.
 
 ## Requirements
 
-- PHP 8.2 or newer
+- PHP 8.6 or newer
 - A web server with URL rewriting support
 - SQL Server with the PHP PDO SQL Server drivers
 - The PHP extensions checked by the installer, including OpenSSL, cURL, GD,
