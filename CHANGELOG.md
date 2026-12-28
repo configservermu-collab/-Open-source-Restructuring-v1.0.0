@@ -5,6 +5,7 @@ Todos los cambios de la rama en desarrollo se registran aquí.
 ## v1.0.0-beta.1 (2026-12-28)
 - El instalador identifica Open Source Restructuring v1.0.0 en el título, la cabecera y el pie, y conserva la atribución de WebEngine/ConfigServerMU.
 - El empaquetador permite los valores sintéticos de ajustes no secretos de cifrado y longitud, manteniendo el rechazo de credenciales; queda cubierto por el fixture del paquete.
+- Se incorpora la fuente completa del SDK Mercado Pago 3.17.0 fijada en composer.lock para que la integración de pagos funcione en cPanel sin ejecutar Composer.
 - Se prepara esta versión como pre-release de pruebas para cPanel; no se declara estable y quedan pendientes la instalación real, las pruebas Sandbox completas y la rotación de credenciales históricamente expuestas.
 - El instalador ahora puede usar la conexión Windows Integrated Authentication existente solo cuando el selector QA explícito, loopback, Windows y PDO_SQLSRV están activos; propaga el modo por los pasos SQL y persiste el archivo QA seleccionado. La autenticación convencional de cPanel conserva sus campos.
 - Se retiró de la verificación IPN de PayPal la rama heredada de `get_magic_quotes_gpc()`, eliminada de PHP moderno. El fixture de correlación detecta futuras referencias a esa función.

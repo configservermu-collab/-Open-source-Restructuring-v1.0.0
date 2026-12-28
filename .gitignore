@@ -22,7 +22,6 @@ includes/config/register.secrets.json.tmp.*
 includes/config/password_recovery.json
 includes/config/password_recovery.json.lock
 includes/config/password_recovery.json.tmp.*
-api/mercadopago/vendor/
 
 # Configuración local y secretos
 includes/config/webengine.json
