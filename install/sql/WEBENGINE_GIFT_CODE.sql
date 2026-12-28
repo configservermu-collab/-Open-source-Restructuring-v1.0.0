@@ -35,12 +35,6 @@ SET ANSI_PADDING OFF
 
 SET IDENTITY_INSERT [dbo].[WEBENGINE_GIFT_CODE] ON 
 
-INSERT [dbo].[WEBENGINE_GIFT_CODE] ([id], [TypeCode], [Codigo], [UsedMax], [UsedActual], [pLevel], [Niveles], [Resets], [MResets], [VipType], [VipDays], [TypeCoin], [Coins], [Usuario], [Personaje], [DarItem], [TypeWare], [iName], [iGroup], [iIndex], [iLevel]) VALUES (1, 0, N'KMS8EBFLCD37FL0', 1, 0, 0, 0, 0, 0, 0, 0, N'WCoinC', 0, N'0', N'0', 0, 0, N'Nombre Item', 14, 55, 0)
-INSERT [dbo].[WEBENGINE_GIFT_CODE] ([id], [TypeCode], [Codigo], [UsedMax], [UsedActual], [pLevel], [Niveles], [Resets], [MResets], [VipType], [VipDays], [TypeCoin], [Coins], [Usuario], [Personaje], [DarItem], [TypeWare], [iName], [iGroup], [iIndex], [iLevel]) VALUES (2, 0, N'DIK62LJNWZHSYR5', 2, 1, 100, 100, 100, 0, 3, 30, N'WCoinC', 300, N'0', N'0', 0, 0, N'Nombre Item', 14, 55, 0)
-INSERT [dbo].[WEBENGINE_GIFT_CODE] ([id], [TypeCode], [Codigo], [UsedMax], [UsedActual], [pLevel], [Niveles], [Resets], [MResets], [VipType], [VipDays], [TypeCoin], [Coins], [Usuario], [Personaje], [DarItem], [TypeWare], [iName], [iGroup], [iIndex], [iLevel]) VALUES (3, 0, N'U0SYS7VACC11PZ9', 1, 0, 100, 100, 100, 0, 3, 30, N'WCoinC', 1000, N'0', N'0', 0, 0, N'Nombre Item', 14, 55, 0)
-INSERT [dbo].[WEBENGINE_GIFT_CODE] ([id], [TypeCode], [Codigo], [UsedMax], [UsedActual], [pLevel], [Niveles], [Resets], [MResets], [VipType], [VipDays], [TypeCoin], [Coins], [Usuario], [Personaje], [DarItem], [TypeWare], [iName], [iGroup], [iIndex], [iLevel]) VALUES (1, 0, N'KMS8EBFLCD37FL0', 1, 0, 0, 0, 0, 0, 0, 0, N'WCoinC', 0, N'0', N'0', 0, 0, N'Nombre Item', 14, 55, 0)
-INSERT [dbo].[WEBENGINE_GIFT_CODE] ([id], [TypeCode], [Codigo], [UsedMax], [UsedActual], [pLevel], [Niveles], [Resets], [MResets], [VipType], [VipDays], [TypeCoin], [Coins], [Usuario], [Personaje], [DarItem], [TypeWare], [iName], [iGroup], [iIndex], [iLevel]) VALUES (2, 0, N'DIK62LJNWZHSYR5', 2, 1, 100, 100, 100, 0, 3, 30, N'WCoinC', 300, N'0', N'0', 0, 0, N'Nombre Item', 14, 55, 0)
-INSERT [dbo].[WEBENGINE_GIFT_CODE] ([id], [TypeCode], [Codigo], [UsedMax], [UsedActual], [pLevel], [Niveles], [Resets], [MResets], [VipType], [VipDays], [TypeCoin], [Coins], [Usuario], [Personaje], [DarItem], [TypeWare], [iName], [iGroup], [iIndex], [iLevel]) VALUES (3, 0, N'U0SYS7VACC11PZ9', 1, 0, 100, 100, 100, 0, 3, 30, N'WCoinC', 1000, N'0', N'0', 0, 0, N'Nombre Item', 14, 55, 0)
 SET IDENTITY_INSERT [dbo].[WEBENGINE_GIFT_CODE] OFF
 
 

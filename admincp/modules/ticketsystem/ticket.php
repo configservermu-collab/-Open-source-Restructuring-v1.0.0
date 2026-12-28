@@ -32,21 +32,21 @@ if(check_value($_POST['ticket_submit_reply'])) {
 }
 
 // delete reply
-if(check_value($_REQUEST['deletereply'])) {
+if(isset($_POST['deletereply']) && is_string($_POST['deletereply']) && Validator::UnsignedNumber($_POST['deletereply'])) {
 	try {
 		$ticketSystem = new ticketSystem();
-		$ticketSystem->deleteReply($_REQUEST['deletereply']);
+		$ticketSystem->deleteReply((int)$_POST['deletereply']);
 	} catch(Exception $ex) {
 		message('error', $ex->getMessage());
 	}
 }
 
 // toggle ticket status
-if(check_value($_REQUEST['togglestatus'])) {
+if(isset($_POST['togglestatus']) && $_POST['togglestatus'] === '1') {
 	try {
 		$newStatus = $ticketDATA['ticket_status'] == 0 ? 1 : 0;
 		$ticketSystem = new ticketSystem();
-		$result = $ticketSystem->updateTicketStatus($_REQUEST['id'], $newStatus);
+		$result = $ticketSystem->updateTicketStatus((int)$_GET['id'], $newStatus);
 		if($result) {
 			message('success','Ticket updated.');
 		} else {
@@ -77,11 +77,10 @@ if(is_array($ticketDATA)) {
 						echo '<tr><th>Author</th><td>'.$ticketDATA['ticket_author'].'</td></tr>';
 						echo '<tr><th>Create Date</th><td>'.date("Y-m-d h:i A",$ticketDATA['ticket_create_date']).'</td></tr>';
 						
-						if($ticketDATA['ticket_status'] == 0) {
-							echo '<tr><th>Status</th><td>Open <a href="'.__PATH_ADMINCP_HOME__.'?module='.$_REQUEST['module'].'&page=ticket&id='.$_REQUEST['id'].'&togglestatus=ok" class="btn btn-danger btn-xs">close</a></td></tr>';
-						} else {
-							echo '<tr><th>Status</th><td>Closed <a href="'.__PATH_ADMINCP_HOME__.'?module='.$_REQUEST['module'].'&page=ticket&id='.$_REQUEST['id'].'&togglestatus=ok" class="btn btn-success btn-xs">open</a></td></tr>';
-						}
+						$statusLabel = $ticketDATA['ticket_status'] == 0 ? 'Open' : 'Closed';
+						$statusAction = $ticketDATA['ticket_status'] == 0 ? 'close' : 'open';
+						$statusClass = $ticketDATA['ticket_status'] == 0 ? 'btn-danger' : 'btn-success';
+						echo '<tr><th>Status</th><td>'.$statusLabel.' <form method="post" action="'.htmlspecialchars(__PATH_ADMINCP_HOME__.'?module=ticketsystem&page=ticket&id='.(int)$_GET['id'], ENT_QUOTES, 'UTF-8').'" style="display:inline"><button type="submit" name="togglestatus" value="1" class="btn '.$statusClass.' btn-xs">'.$statusAction.'</button></form></td></tr>';
 					echo '</table>';
 					
 				echo '</div>';
@@ -95,9 +94,8 @@ if(is_array($ticketDATA)) {
 					$ticketREPLIES = $tSys->getTicketReplies();
 					if(is_array($ticketREPLIES)) {
 						foreach($ticketREPLIES as $thisREPLY) {
-							$deleteReplyLINK = __PATH_ADMINCP_HOME__.'?module='.$_REQUEST['module'].'&page=ticket&id='.$_REQUEST['id'].'&deletereply='.$thisREPLY['reply_id'];
 							echo '<table class="table table-striped table-bordered">';
-							echo '<tr><th><a>'.$thisREPLY['reply_author'].'</a>: <div style="float:right;"><a href="'.$deleteReplyLINK.'" class="btn btn-danger btn-xs">delete</a></div></th></tr>';
+							echo '<tr><th><a>'.$thisREPLY['reply_author'].'</a>: <div style="float:right;"><form method="post" action="'.htmlspecialchars(__PATH_ADMINCP_HOME__.'?module=ticketsystem&page=ticket&id='.(int)$_GET['id'], ENT_QUOTES, 'UTF-8').'"><button type="submit" name="deletereply" value="'.(int)$thisREPLY['reply_id'].'" class="btn btn-danger btn-xs">delete</button></form></div></th></tr>';
 							echo '<tr><td>'.nl2br(htmlspecialchars($thisREPLY['reply_content'])).'
 							<br /><br />
 							<div style="text-align:right;font-size: 11px;"><i>'.date("Y-m-d h:i A",$thisREPLY['reply_date']).'</i></div>

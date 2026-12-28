@@ -19,8 +19,6 @@ SET ANSI_PADDING OFF
 
 SET IDENTITY_INSERT [dbo].[WEBENGINE_GIFT_CODE_LOGS] ON 
 
-INSERT [dbo].[WEBENGINE_GIFT_CODE_LOGS] ([id], [Codigo], [Usuario], [Personaje], [Fecha]) VALUES (1, N'DIK62LJNWZHSYR5', N'Config', N'Config', CAST(N'2025-06-24' AS Date))
-INSERT [dbo].[WEBENGINE_GIFT_CODE_LOGS] ([id], [Codigo], [Usuario], [Personaje], [Fecha]) VALUES (1, N'DIK62LJNWZHSYR5', N'Config', N'Config', CAST(N'2025-06-24' AS Date))
 SET IDENTITY_INSERT [dbo].[WEBENGINE_GIFT_CODE_LOGS] OFF
 
 

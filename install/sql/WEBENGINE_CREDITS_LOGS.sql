@@ -27,7 +27,6 @@ SET ANSI_PADDING OFF
 
 SET IDENTITY_INSERT [dbo].[WEBENGINE_CREDITS_LOGS] ON 
 
-INSERT [dbo].[WEBENGINE_CREDITS_LOGS] ([log_id], [log_config], [log_identifier], [log_credits], [log_transaction], [log_date], [log_inadmincp], [log_module], [log_ip]) VALUES (1, N'WCoinC', N'Config', 100, N'add', N'1750786749', 1, N'Paypal', N'109.60.97.85')
 SET IDENTITY_INSERT [dbo].[WEBENGINE_CREDITS_LOGS] OFF
 
 

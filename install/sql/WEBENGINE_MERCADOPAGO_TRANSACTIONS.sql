@@ -7,7 +7,7 @@ CREATE TABLE [dbo].[WEBENGINE_MERCADOPAGO_TRANSACTIONS](
     [ip_payed] [varchar](50) NULL,
     [userID] [varchar](25) NULL,
     [user_mercadoPago] [varchar](50) NULL,
-    [id_compra] [varchar](25) NULL,
+    [id_compra] [varchar](25) NOT NULL,
     [userMu] [varchar](50) NULL,
     [Credits] [varchar](50) NULL,
     [descript] [varchar](50) NULL,
@@ -22,11 +22,14 @@ CREATE TABLE [dbo].[WEBENGINE_MERCADOPAGO_TRANSACTIONS](
     [state_compra] [varchar](50) NULL,
     [detail_compra] [varchar](50) NULL,
     [dato_aprobado] [varchar](50) NULL,
- PRIMARY KEY CLUSTERED
+    PRIMARY KEY CLUSTERED
 (
     [id] ASC
 )WITH (PAD_INDEX = OFF, STATISTICS_NORECOMPUTE = OFF, IGNORE_DUP_KEY = OFF, ALLOW_ROW_LOCKS = ON, ALLOW_PAGE_LOCKS = ON) ON [PRIMARY]
 ) ON [PRIMARY]
+
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_WEBENGINE_MERCADOPAGO_TRANSACTIONS_id_compra]
+ON [dbo].[WEBENGINE_MERCADOPAGO_TRANSACTIONS] ([id_compra])
 
 SET ANSI_PADDING OFF
 

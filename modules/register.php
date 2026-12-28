@@ -32,6 +32,7 @@ try {
 	// Register Process
 	if(isset($_POST['webengineRegister_submit'])) {
 		try {
+			if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '', 'public_registration_csrf_token')) throw new Exception('La sesión del formulario venció. Recarga la página e inténtalo otra vez.');
 			$Account = new Account();
 			
 			// Validar aceptación de términos y condiciones
@@ -85,7 +86,9 @@ try {
 			
 			if(mconfig('register_enable_recaptcha')) {
 				if(!@include_once(__PATH_CLASSES__ . 'recaptcha/autoload.php')) throw new Exception(lang('error_60'));
-				$recaptcha = new \ReCaptcha\ReCaptcha(mconfig('register_recaptcha_secret_key'));
+				$recaptchaSecret = RegisterSecretStore::getStored();
+				if($recaptchaSecret === '') throw new Exception('La configuración privada de reCAPTCHA no está disponible. Guarda la clave desde AdminCP.');
+				$recaptcha = new \ReCaptcha\ReCaptcha($recaptchaSecret);
 				
 				$resp = $recaptcha->verify($_POST['g-recaptcha-response'], $_SERVER['REMOTE_ADDR']);
 				if(!$resp->isSuccess()) {
@@ -115,6 +118,7 @@ try {
 	
 	echo '<div class="col-xs-8 col-xs-offset-2" style="margin-top:30px;">';
 		echo '<form class="form-horizontal" action="" method="post">';
+			echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken('public_registration_csrf_token'), ENT_QUOTES, 'UTF-8').'">';
 			echo '<div class="form-group">';
 				echo '<label for="webengineRegistration1" class="col-sm-4 control-label">'.lang('register_txt_1',true).'</label>';
 				echo '<div class="col-sm-8">';

@@ -1,31 +1,36 @@
 <?php
-// Cargar config webengine.json
-$config = json_decode(file_get_contents(__DIR__ . '/../../includes/config/webengine.json'), true);
-header('Content-Type: application/json');
+header('Content-Type: application/json; charset=utf-8');
+require_once(__DIR__ . '/../../includes/ajax_bootstrap.php');
+require_once(__DIR__ . '/../../includes/classes/class.guides.php');
 
-$guideId = $_POST['id'] ?? null;
-$language = $_POST['language'] ?? null;
-$guidesDir = __DIR__ . '/../../guides/';
-
-if (!is_numeric($guideId) || !$language) {
-    echo json_encode(['success' => false, 'message' => 'Parámetros inválidos.']);
+if(!admincpAjaxAuthorized(true, true)) {
+    http_response_code(403);
+    echo json_encode(array('success' => false, 'message' => 'No autorizado.'));
     exit;
 }
 
-$file = $guidesDir . intval($guideId) . '.json';
-if (!file_exists($file)) {
-    echo json_encode(['success' => false, 'message' => 'Guía no encontrada.']);
+$id = isset($_POST['id']) && is_string($_POST['id']) && ctype_digit($_POST['id']) ? (int)$_POST['id'] : 0;
+$language = isset($_POST['language']) && is_string($_POST['language']) ? strtolower(trim($_POST['language'])) : '';
+if($id <= 0 || !preg_match('/\A[a-z]{2}(?:-[a-z]{2})?\z/D', $language)) {
+    http_response_code(400);
+    echo json_encode(array('success' => false, 'message' => 'Parámetros inválidos.'));
     exit;
 }
 
-$guideData = json_decode(file_get_contents($file), true);
-
-if (!isset($guideData['translations'][$language])) {
-    echo json_encode(['success' => false, 'message' => 'Traducción no encontrada.']);
+try {
+    $guides = new Guides();
+    $guides->setId($id);
+    $guides->setLanguage($language);
+    if(!$guides->deleteTranslation()) {
+        http_response_code(404);
+        echo json_encode(array('success' => false, 'message' => 'Traducción no encontrada o no se pudo eliminar.'));
+        exit;
+    }
+    $guides->cacheGuides();
+} catch(Throwable $exception) {
+    http_response_code(500);
+    echo json_encode(array('success' => false, 'message' => 'No se pudo guardar el cambio.'));
     exit;
 }
 
-unset($guideData['translations'][$language]);
-file_put_contents($file, json_encode($guideData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
-
-echo json_encode(['success' => true]);
+echo json_encode(array('success' => true));

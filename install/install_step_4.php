@@ -16,13 +16,14 @@
 if(!defined('access') or !access or access != 'install') die();
 ?>
 <h3>Agregar tareas cron</h3>
+<p>Este paso registra las tareas internas de WebEngine. Cuando termines la instalación, abre <strong>AdminCP → Tools → Cron Job Manager</strong> para configurar la tarea maestra de cPanel mediante API o seguir las instrucciones manuales de la guía cPanel.</p>
 <br />
 <?php
 try {
 	$addRequested = isset($_POST['install_step_4_action']) && $_POST['install_step_4_action'] === 'add';
 	$continueRequested = isset($_POST['install_step_4_submit']);
 	if($addRequested || $continueRequested) {
-		if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '', 'install_csrf_token')) throw new Exception('Invalid security token.');
+		if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '', 'install_csrf_token')) throw new Exception('El token de seguridad no es válido.');
 	}
 
 	if(isset($_SESSION['install_sql_db2'])) {
@@ -45,20 +46,48 @@ try {
 	$allCronsReady = true;
 	echo '<div class="list-group">';
 	foreach($install['cron_jobs'] as $cron) {
-		$cronExists = $mudb->query_fetch_single('SELECT * FROM '.WEBENGINE_CRON.' WHERE cron_file_run = ?', array($cron[2]));
-		if(!$cronExists && $addRequested) {
-			$added = $mudb->query('INSERT INTO '.WEBENGINE_CRON.' (cron_name,cron_description,cron_file_run,cron_run_time,cron_status,cron_protected,cron_file_md5) VALUES (?, ?, ?, ?, ?, ?, ?)', $cron);
-			if($added) {
-				$cronExists = true;
-				$statusLabel = 'Agregada';
+		$cronExists = false;
+		$wasAdded = false;
+		$registrationError = false;
+		if($addRequested) {
+			if(!$mudb->beginTransaction()) {
+				$registrationError = true;
 			} else {
-				echo '<div class="list-group-item">'.$cron[0].' ('.$cron[2].')<span class="label label-danger pull-right">Error</span></div>';
-				$error = true;
-				$allCronsReady = false;
-				continue;
+				try {
+					$existingCron = $mudb->query_fetch(
+						'SELECT cron_id FROM '.WEBENGINE_CRON.' WITH (TABLOCKX, HOLDLOCK) WHERE cron_file_run = ?',
+						array($cron[2])
+					);
+					if($existingCron === false) throw new Exception('No se pudo comprobar el registro de la tarea Cron.');
+					$cronExists = is_array($existingCron);
+					if(!$cronExists) {
+						$added = $mudb->query('INSERT INTO '.WEBENGINE_CRON.' (cron_name,cron_description,cron_file_run,cron_run_time,cron_status,cron_protected,cron_file_md5) VALUES (?, ?, ?, ?, ?, ?, ?)', $cron);
+						if(!$added) throw new Exception('No se pudo registrar la tarea Cron.');
+						$cronExists = true;
+						$wasAdded = true;
+					}
+					if(!$mudb->commit()) throw new Exception('No se pudo confirmar el registro de la tarea Cron.');
+				} catch(Throwable $exception) {
+					if($mudb->inTransaction()) $mudb->rollBack();
+					$registrationError = true;
+				}
 			}
+		} else {
+			$existingCron = $mudb->query_fetch('SELECT cron_id FROM '.WEBENGINE_CRON.' WHERE cron_file_run = ?', array($cron[2]));
+			if($existingCron === false) $registrationError = true;
+			$cronExists = is_array($existingCron);
+		}
+
+		if($registrationError) {
+			echo '<div class="list-group-item">'.$cron[0].' ('.$cron[2].')<span class="label label-danger pull-right">Error</span></div>';
+			$error = true;
+			$allCronsReady = false;
+			continue;
+		}
+		if($wasAdded) {
+			$statusLabel = 'Agregada';
 		} elseif($cronExists) {
-				$statusLabel = 'Ya existe';
+			$statusLabel = 'Ya existe';
 		} else {
 			$statusLabel = 'Falta';
 			$allCronsReady = false;

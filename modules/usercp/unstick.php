@@ -39,6 +39,7 @@ try {
 	
 	if(isset($_POST['submit'])) {
 		try {
+			if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) throw new Exception('La sesión del formulario venció. Recarga la página e inténtalo otra vez.');
 			$Character->setUserid($_SESSION['userid']);
 			$Character->setUsername($_SESSION['username']);
 			$Character->setCharacter($_POST['character']);
@@ -61,6 +62,7 @@ try {
 			$characterIMG = $Character->GenerateCharacterClassAvatar($characterData[_CLMN_CHR_CLASS_]);
 			
 			echo '<form action="" method="post">';
+				echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8').'">';
 				echo '<input type="hidden" name="character" value="'.$characterData[_CLMN_CHR_NAME_].'"/>';
 				echo '<tr>';
 					echo '<td>'.$characterIMG.'</td>';

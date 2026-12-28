@@ -59,6 +59,7 @@ try {
 	# process request
 	if(isset($_POST['submit']) && isset($_POST['character']) && isset($_POST['credits'])) {
 		try {
+			if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) throw new Exception('La sesión del formulario venció. Recarga la página e inténtalo otra vez.');
 			# check if account is online
 			if($common->accountOnline($_SESSION['username']))  throw new Exception(lang('error_28',true));
 			
@@ -101,7 +102,28 @@ try {
 			$creditSystem->subtractCredits($_POST['credits']);
 
 			# send zen
-			if(!$db->query("UPDATE "._TBL_CHR_." SET "._CLMN_CHR_ZEN_." = "._CLMN_CHR_ZEN_." + ? WHERE "._CLMN_CHR_NAME_." = ?", array($zen, $characterData[_CLMN_CHR_NAME_])));
+			try {
+				$zenUpdated = $db->query(
+					"UPDATE "._TBL_CHR_." SET "._CLMN_CHR_ZEN_." = "._CLMN_CHR_ZEN_." + ? WHERE "._CLMN_CHR_NAME_." = ? AND "._CLMN_CHR_ZEN_." <= ?; IF @@ROWCOUNT = 0 RAISERROR(N'Zen limit exceeded or character row missing.', 16, 1);",
+					array($zen, $characterData[_CLMN_CHR_NAME_], $maxZen - $zen)
+				);
+			} catch(Throwable $zenUpdateException) {
+				$errorInfo = $zenUpdateException instanceof PDOException && isset($zenUpdateException->errorInfo) && is_array($zenUpdateException->errorInfo) ? $zenUpdateException->errorInfo : array();
+				$driverMessage = strtolower($zenUpdateException->getMessage());
+				if((isset($errorInfo[1]) && (int)$errorInfo[1] === 50000) || strpos($driverMessage, 'zen limit exceeded or character row missing.') !== false) {
+					$zenUpdated = false;
+				} else {
+					throw new Exception('No se pudo confirmar la entrega del Zen. Verifica el personaje antes de volver a intentarlo.');
+				}
+			}
+			if(!$zenUpdated) {
+				try {
+					$creditSystem->addCredits($_POST['credits']);
+				} catch(Throwable $refundException) {
+					throw new Exception('La compra no se completó. Revisa el saldo y contacta al administrador antes de volver a intentarlo.');
+				}
+				throw new Exception('No se pudo entregar el Zen; los créditos fueron devueltos. Inténtalo más tarde.');
+			}
 
 			message('success', lang('success_21',true));
 			message('info', number_format($zen) . lang('buyzen_txt_2',true) . $char);
@@ -111,6 +133,7 @@ try {
 	}
 	
 	echo '<form class="form-horizontal" action="" method="post">';
+		echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8').'">';
 		echo '<div class="panel panel-general">';
 			echo '<div class="panel-body">';
 				echo '<div class="row">';

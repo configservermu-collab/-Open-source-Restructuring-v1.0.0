@@ -56,7 +56,7 @@
 							echo '<td>'.$banType.'</td>';
 							echo '<td>'.date("Y-m-d H:i", $ban['ban_date']).'</td>';
 							echo '<td>'.$ban['ban_days'].'</td>';
-							echo '<td style="text-align:right;"><a href="#" class="btn btn-default btn-xs" title="'.$ban['ban_reason'].'">Reason</a> <a href="index.php?module=latestbans&liftban='.$ban['id'].'" class="btn btn-danger btn-xs">Lift Ban</a></td>';
+							echo '<td style="text-align:right;"><a href="#" class="btn btn-default btn-xs" title="'.htmlspecialchars((string)$ban['ban_reason'], ENT_QUOTES, 'UTF-8').'">Reason</a> <form method="post" action="'.htmlspecialchars(admincp_base('latestbans'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><button type="submit" name="liftban" value="'.(int)$ban['id'].'" class="btn btn-danger btn-xs">Lift Ban</button></form></td>';
 						echo '</tr>';
 					}
 					echo '</tbody>';

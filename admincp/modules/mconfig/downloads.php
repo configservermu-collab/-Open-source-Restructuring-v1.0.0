@@ -81,8 +81,8 @@ if(isset($_POST['downloads_edit_submit'])) {
 	}
 }
 
-if(isset($_REQUEST['deletelink'])) {
-	$action = deleteDownload($_REQUEST['deletelink']);
+if(isset($_POST['deletelink']) && is_string($_POST['deletelink']) && Validator::UnsignedNumber($_POST['deletelink'])) {
+	$action = deleteDownload((int)$_POST['deletelink']);
 	if($action) {
 		message('success','Your download link has been successfully deleted!');
 	} else {
@@ -157,7 +157,7 @@ echo '
 		</td>
 		<td>
 		<input type="submit" class="btn btn-success" name="downloads_edit_submit" value="Save"/>
-		<a href="index.php?module=modules_manager&config=downloads&deletelink='.$thisDownload['download_id'].'" class="btn btn-danger">Remove</a>
+		<button type="submit" name="deletelink" value="'.(int)$thisDownload['download_id'].'" class="btn btn-danger">Remove</button>
 		</td>
 	</tr>
 	</form>';

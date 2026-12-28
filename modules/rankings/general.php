@@ -38,6 +38,7 @@ try {
 	if(!is_array($onlineCharacters)) $onlineCharacters = array();
 
 	$Rankings->rankingsMenu();
+	if(mconfig('rankings_class_filter')) $Rankings->rankingsFilterMenu();
 
 	// Add custom CSS for better table styling
 	echo '<style>

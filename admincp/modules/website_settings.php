@@ -14,6 +14,17 @@
  */
 
 echo '<h1 class="page-header">Website Settings</h1>';
+require_once(__PATH_CLASSES__ . 'class.publicorigin.php');
+
+$availableTemplates = array();
+$templateDirectoryEntries = @scandir(__PATH_TEMPLATES__);
+if(is_array($templateDirectoryEntries)) {
+	foreach($templateDirectoryEntries as $templateDirectoryName) {
+		if($templateDirectoryName === '.' || $templateDirectoryName === '..' || !preg_match('/^[A-Za-z0-9_-]+$/D', $templateDirectoryName)) continue;
+		if(is_dir(__PATH_TEMPLATES__ . $templateDirectoryName) && is_file(__PATH_TEMPLATES__ . $templateDirectoryName . '/index.php')) $availableTemplates[] = $templateDirectoryName;
+	}
+}
+sort($availableTemplates, SORT_NATURAL | SORT_FLAG_CASE);
 
 $allowedSettings = array(
 	'settings_submit', # the submit button
@@ -21,6 +32,7 @@ $allowedSettings = array(
 	'error_reporting',
 	'website_template',
 	'maintenance_page',
+	'website_origin',
 	'server_name',
 	'website_title',
 	'website_meta_description',
@@ -68,14 +80,22 @@ if(isset($_POST['settings_submit'])) {
 		$setting['error_reporting'] = ($_POST['error_reporting'] == 1 ? true : false);
 		
 		# default template
-		if(!isset($_POST['website_template'])) throw new Exception('Invalid Default Template setting.');
-		if(!file_exists(__PATH_TEMPLATES__.$_POST['website_template'].'/index.php')) throw new Exception('The selected template doesn\'t exist.');
+		if(!isset($_POST['website_template']) || !is_string($_POST['website_template']) || !in_array($_POST['website_template'], $availableTemplates, true)) throw new Exception('The selected template doesn\'t exist.');
 		$setting['website_template'] = $_POST['website_template'];
 		
 		# maintenance page
 		if(!isset($_POST['maintenance_page'])) throw new Exception('Invalid Maintenance Page setting.');
 		if(!Validator::Url($_POST['maintenance_page'])) throw new Exception('The maintenance page setting is not a valid URL.');
 		$setting['maintenance_page'] = $_POST['maintenance_page'];
+		if(!isset($_POST['website_origin']) || !is_string($_POST['website_origin'])) throw new Exception('Configura el origen público del sitio.');
+		$websiteOriginInput = trim($_POST['website_origin']);
+		if($websiteOriginInput === '') {
+			$setting['website_origin'] = '';
+		} else {
+			$websiteOrigin = WebEnginePublicOrigin::normalize($websiteOriginInput);
+			if($websiteOrigin === false) throw new Exception('El origen del sitio debe ser HTTPS y no puede contener ruta, credenciales, consulta ni fragmento. HTTP solo se permite para localhost.');
+			$setting['website_origin'] = $websiteOrigin;
+		}
 		
 		# server name
 		if(!isset($_POST['server_name'])) throw new Exception('Invalid Server Name setting.');
@@ -164,9 +184,11 @@ if(isset($_POST['settings_submit'])) {
 		$setting['cron_api'] = ($_POST['cron_api'] == 1 ? true : false);
 		
 		# cron_api_key
-		if(!isset($_POST['cron_api_key'])) throw new Exception('Invalid setting (cron_api_key)');
-		$setting['cron_api_key'] = trim($_POST['cron_api_key']);
-		if($setting['cron_api'] && strlen($setting['cron_api_key']) < 32) throw new Exception('The cron API key must contain at least 32 characters when the API is enabled.');
+		if(!isset($_POST['cron_api_key']) || !is_string($_POST['cron_api_key'])) throw new Exception('Invalid setting (cron_api_key)');
+		$submittedCronApiKey = trim($_POST['cron_api_key']);
+		$setting['cron_api_key'] = $submittedCronApiKey !== '' ? $submittedCronApiKey : (string)config('cron_api_key', true);
+		if($submittedCronApiKey !== '' && !preg_match('/\A[A-Za-z0-9._~-]{32,512}\z/D', $submittedCronApiKey)) throw new Exception('La clave nueva debe tener entre 32 y 512 caracteres ASCII alfanuméricos o . _ ~ -.');
+		if($setting['cron_api'] && strlen($setting['cron_api_key']) < 32) throw new Exception('La clave API debe tener al menos 32 caracteres cuando la API está activa.');
 		
 		# social links (an empty value hides the network in the template)
 		$socialSettings = array(
@@ -250,6 +272,10 @@ echo '<div class="col-md-12">';
 					echo '</div>';
 				echo '</td>';
 			echo '</tr>';
+			echo '<tr>';
+				echo '<td><strong>Origen público del sitio</strong><p class="setting-description">Origen HTTPS canónico para correos de verificación y recuperación, por ejemplo https://ejemplo.com. HTTP solo se permite para localhost. Si queda vacío, los enlaces por correo se desactivan.</p></td>';
+				echo '<td><input type="url" class="form-control" name="website_origin" value="'.htmlspecialchars((string)config('website_origin', true), ENT_QUOTES, 'UTF-8').'" placeholder="https://example.com"></td>';
+			echo '</tr>';
 			
 			echo '<tr>';
 				echo '<td>';
@@ -278,7 +304,13 @@ echo '<div class="col-md-12">';
 					echo '<p class="setting-description">Your website\'s default template.</p>';
 				echo '</td>';
 				echo '<td>';
-					echo '<input type="text" class="form-control" name="website_template" value="'.config('website_template',true).'" required>';
+					echo '<select class="form-control" name="website_template" required>';
+					$currentTemplate = (string)config('website_template', true);
+					foreach($availableTemplates as $templateName) {
+						$templateLabel = preg_match('/^([1-9]|1[0-3])$/D', $templateName) ? 'Template ' . $templateName : $templateName;
+						echo '<option value="'.htmlspecialchars($templateName, ENT_QUOTES, 'UTF-8').'"'.($currentTemplate === $templateName ? ' selected' : '').'>'.htmlspecialchars($templateLabel, ENT_QUOTES, 'UTF-8').'</option>';
+					}
+					echo '</select>';
 				echo '</td>';
 			echo '</tr>';
 			
@@ -564,7 +596,7 @@ echo '<div class="col-md-12">';
 					echo '<p class="setting-description"><br />Use the configured random key in a protected scheduler. Do not publish it in URLs, logs or documentation.</p>';
 				echo '</td>';
 				echo '<td>';
-					echo '<input type="text" class="form-control" name="cron_api_key" value="'.config('cron_api_key',true).'" required>';
+					echo '<input type="password" class="form-control" name="cron_api_key" value="" placeholder="Dejar vacío para conservar la clave" autocomplete="new-password">';
 				echo '</td>';
 			echo '</tr>';
 			

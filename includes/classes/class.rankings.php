@@ -457,9 +457,13 @@ class Rankings {
 	private function _getRankingsFilterData() {
 		$classesData = custom('character_class');
 		$rankingsFilter = custom('rankings_classgroup_filter');
+		$rankingsClassFilterSettings = array(0 => 'rankings_class_filter_dw', 16 => 'rankings_class_filter_dk', 32 => 'rankings_class_filter_elf', 48 => 'rankings_class_filter_mg', 64 => 'rankings_class_filter_dl', 80 => 'rankings_class_filter_sum', 96 => 'rankings_class_filter_rf');
+		if(!is_array($classesData)) return;
 
 		if(is_array($rankingsFilter)) {
 			foreach($rankingsFilter as $class => $phrase) {
+				if(!array_key_exists($class, $rankingsClassFilterSettings)) continue;
+				if(!mconfig($rankingsClassFilterSettings[$class])) continue;
 				if(!array_key_exists($class, $classesData)) continue;
 
 				$filterName = lang($phrase) == 'ERROR' ? $phrase : lang($phrase);

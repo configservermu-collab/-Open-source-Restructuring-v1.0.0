@@ -17,16 +17,15 @@ echo '<h1 class="page-header">UserCP Menu</h1>';
 
 try {
 	
-	if(isset($_GET['delete'])) {
+	if(isset($_POST['delete']) && is_string($_POST['delete'])) {
 		try {
 			# cfg
 			$newCfg = loadConfig('usercp');
 			if(!is_array($newCfg)) throw new Exception('Usercp configs empty.');
 			
-			if(!isset($_GET['delete'])) throw new Exception('Invalid id.');
-			if(!array_key_exists($_GET['delete'], $newCfg)) throw new Exception('Invalid id.');
+			if(!array_key_exists($_POST['delete'], $newCfg)) throw new Exception('Invalid id.');
 			
-			unset($newCfg[$_GET['delete']]);
+			unset($newCfg[$_POST['delete']]);
 			
 			# encode
 			$usercpJson = json_encode($newCfg, JSON_PRETTY_PRINT);
@@ -165,7 +164,7 @@ try {
 			echo '<form action="?module=usercp" method="post">';
 			echo '<input type="hidden" name="usercp_id" value="'.$id.'"/>';
 			echo '<tr>';
-				echo '<td class="text-center" style="vertical-align:middle;"><a href="?module=usercp&delete='.$id.'" class="btn btn-danger btn-xs"><span class="fa fa-times" aria-hidden="true"></span></a></td>';
+				echo '<td class="text-center" style="vertical-align:middle;"><button type="submit" name="delete" value="'.htmlspecialchars((string)$id, ENT_QUOTES, 'UTF-8').'" class="btn btn-danger btn-xs" aria-label="Eliminar"><span class="fa fa-times" aria-hidden="true"></span></button></td>';
 				echo '<td style="max-width:70px;"><input type="text" name="usercp_order" class="form-control" value="'.$usercpElement['order'].'"/></td>';
 				echo '<td class="text-center" style="vertical-align:middle;">';
 					echo '<label class="radio-inline">';

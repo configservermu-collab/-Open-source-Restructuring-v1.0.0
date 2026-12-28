@@ -13,14 +13,50 @@
  * http://opensource.org/licenses/MIT
  */
 
-// Enable error reporting for debugging
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
 ?>
 <h1 class="page-header">PayPal Settings</h1>
 <?php
 function saveChanges() {
 	global $_POST;
+	if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) {
+		message('error','[PayPal] La sesión del formulario venció. Recarga la página e inténtalo de nuevo.');
+		return;
+	}
+	$paypalEmail = isset($_POST['setting_4']) && is_string($_POST['setting_4']) ? trim($_POST['setting_4']) : '';
+	$paypalCurrency = isset($_POST['setting_6']) && is_string($_POST['setting_6']) ? strtoupper(trim($_POST['setting_6'])) : '';
+	$returnUrl = isset($_POST['setting_7']) && is_string($_POST['setting_7']) ? trim($_POST['setting_7']) : '';
+	$notifyUrl = isset($_POST['setting_8']) && is_string($_POST['setting_8']) ? trim($_POST['setting_8']) : '';
+	$returnParts = parse_url($returnUrl);
+	$notifyParts = parse_url($notifyUrl);
+	if(!filter_var($paypalEmail, FILTER_VALIDATE_EMAIL) || !preg_match('/^[A-Z]{3}$/D', $paypalCurrency)
+		|| filter_var($returnUrl, FILTER_VALIDATE_URL) === false || filter_var($notifyUrl, FILTER_VALIDATE_URL) === false
+		|| !is_array($returnParts) || !isset($returnParts['scheme'], $returnParts['host']) || strtolower($returnParts['scheme']) !== 'https' || isset($returnParts['user']) || isset($returnParts['pass'])
+		|| !is_array($notifyParts) || !isset($notifyParts['scheme'], $notifyParts['host']) || strtolower($notifyParts['scheme']) !== 'https' || isset($notifyParts['user']) || isset($notifyParts['pass'])) {
+		message('error','[PayPal] Revisa el correo, la moneda ISO y las URLs HTTPS de retorno y notificación.');
+		return;
+	}
+	foreach(array('setting_2', 'setting_3') as $flagKey) {
+		if(isset($_POST[$flagKey]) && !in_array($_POST[$flagKey], array('0', '1'), true)) {
+			message('error','[PayPal] El estado del módulo no es válido.');
+			return;
+		}
+	}
+	foreach(array('setting_5', 'setting_32', 'setting_33') as $textKey) {
+		if(isset($_POST[$textKey]) && (!is_string($_POST[$textKey]) || strlen($_POST[$textKey]) > 4096)) {
+			message('error','[PayPal] Uno de los campos de texto no es válido.');
+			return;
+		}
+	}
+	for($i=1;$i<=10;$i++) {
+		$price = isset($_POST['pack_'.$i.'_price']) && is_string($_POST['pack_'.$i.'_price']) ? trim($_POST['pack_'.$i.'_price']) : '';
+		$credits = isset($_POST['pack_'.$i.'_credits']) && is_string($_POST['pack_'.$i.'_credits']) ? trim($_POST['pack_'.$i.'_credits']) : '';
+		$currencyId = isset($_POST['pack_'.$i.'_currency']) && is_string($_POST['pack_'.$i.'_currency']) ? trim($_POST['pack_'.$i.'_currency']) : '';
+		$image = isset($_POST['pack_'.$i.'_image']) && is_string($_POST['pack_'.$i.'_image']) ? $_POST['pack_'.$i.'_image'] : '';
+		if($price === '' || !is_numeric($price) || (float)$price < 0 || !preg_match('/^\d+(?:\.\d{1,2})?$/D', $price) || !ctype_digit($credits) || !ctype_digit($currencyId) || strlen($image) > 2048) {
+			message('error','[PayPal] Revisa el precio, los créditos y la moneda interna del pack '.$i.'.');
+			return;
+		}
+	}
 
 	$xmlPath = __PATH_MODULE_CONFIGS__.'donation.paypal.xml';
 	$xml = @simplexml_load_file($xmlPath);
@@ -31,11 +67,11 @@ function saveChanges() {
 
 	$xml->active = isset($_POST['setting_2']) ? $_POST['setting_2'] : '0';
 	$xml->paypal_enable_sandbox = isset($_POST['setting_3']) ? $_POST['setting_3'] : '0';
-	$xml->paypal_email = isset($_POST['setting_4']) ? trim($_POST['setting_4']) : '';
+	$xml->paypal_email = $paypalEmail;
 	$xml->paypal_title = isset($_POST['setting_5']) ? trim($_POST['setting_5']) : '';
-	$xml->paypal_currency = isset($_POST['setting_6']) ? trim($_POST['setting_6']) : '';
-	$xml->paypal_return_url = isset($_POST['setting_7']) ? trim($_POST['setting_7']) : '';
-	$xml->paypal_notify_url = isset($_POST['setting_8']) ? trim($_POST['setting_8']) : '';
+	$xml->paypal_currency = $paypalCurrency;
+	$xml->paypal_return_url = $returnUrl;
+	$xml->paypal_notify_url = $notifyUrl;
 
 	for($i=1;$i<=10;$i++) {
 		$priceKey = 'pack_'.$i.'_price';
@@ -82,6 +118,7 @@ function buildCreditSelect($name, $selectedValue, $creditConfigs) {
 }
 ?>
 <form action="" method="post">
+	<input type="hidden" name="csrf_token" value="<?=htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8')?>">
 	<table class="table table-striped table-bordered table-hover module_config_tables">
 		<tr>
 			<th>Status<br/><span>Enable/disable the paypal donation gateway.</span></th>
@@ -100,44 +137,44 @@ function buildCreditSelect($name, $selectedValue, $creditConfigs) {
 		<tr>
 			<th>PayPal Email<br/><span>PayPal email where you will receive the donations.</span></th>
 			<td>
-				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_4" value="<?=mconfig('paypal_email')?>"/>
+				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_4" value="<?=htmlspecialchars((string)mconfig('paypal_email'), ENT_QUOTES, 'UTF-8')?>"/>
 			</td>
 		</tr>
 		<tr>
 	<th>Terms and Conditions<br/><span>Message to display before payment.</span></th>
 	<td>
-		<textarea class="form-control" name="setting_32" rows="4"><?=mconfig('terms_and_conditions')?></textarea>
+			<textarea class="form-control" name="setting_32" rows="4"><?=htmlspecialchars((string)mconfig('terms_and_conditions'), ENT_QUOTES, 'UTF-8')?></textarea>
 	</td>
 </tr>
 
 <tr>
 	<th>Contact / Support<br/><span>Email or contact link for user inquiries.</span></th>
 	<td>
-		<input style="width: 100%;" type="text" name="setting_33" value="<?=mconfig('contact_info')?>" />
+		<input style="width: 100%;" type="text" name="setting_33" value="<?=htmlspecialchars((string)mconfig('contact_info'), ENT_QUOTES, 'UTF-8')?>" />
 	</td>
 </tr>
 		<tr>
 			<th>PayPal Donations Title<br/><span>Title of the PayPal donation. Example: "Donation for MU Credits".</span></th>
 			<td>
-				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_5" value="<?=mconfig('paypal_title')?>"/>
+				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_5" value="<?=htmlspecialchars((string)mconfig('paypal_title'), ENT_QUOTES, 'UTF-8')?>"/>
 			</td>
 		</tr>
 		<tr>
 			<th>Currency Code<br/><span>List of available PayPal currencies: <a href="https://cms.paypal.com/uk/cgi-bin/?cmd=_render-content&content_ID=developer/e_howto_api_nvp_currency_codes" target="_blank">click here</a>.</span></th>
 			<td>
-				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_6" value="<?=mconfig('paypal_currency')?>"/>
+				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_6" value="<?=htmlspecialchars((string)mconfig('paypal_currency'), ENT_QUOTES, 'UTF-8')?>"/>
 			</td>
 		</tr>
 		<tr>
 			<th>Return/Cancel URL<br/><span>URL where the client will be redirected to if the donation is cancelled or completed.</span></th>
 			<td>
-				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_7" value="<?=mconfig('paypal_return_url')?>"/>
+				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_7" value="<?=htmlspecialchars((string)mconfig('paypal_return_url'), ENT_QUOTES, 'UTF-8')?>"/>
 			</td>
 		</tr>
 		<tr>
 			<th>IPN Notify URL<br/><span>URL of WebEngine's PayPal API.<br/><br/> By default it has to be in: <b>http://YOURWEBSITE.COM/api/paypal.php</b></span></th>
 			<td>
-				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_8" value="<?=mconfig('paypal_notify_url')?>"/>
+				<input style="width: 100%;" class="input-xxlarge" type="text" name="setting_8" value="<?=htmlspecialchars((string)mconfig('paypal_notify_url'), ENT_QUOTES, 'UTF-8')?>"/>
 			</td>
 		</tr>
 		<?php for($i=1;$i<=10;$i++): 

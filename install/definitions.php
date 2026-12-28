@@ -38,7 +38,6 @@ define('WEBENGINE_DEFAULT_CONFIGURATION_FILE', 'webengine.json.default');
 $install['PDO_DSN'] = array(
 	1 => 'dblib',
 	2 => 'sqlsrv',
-	3 => 'odbc',
 );
 
 // INICIO SQL_LIST
@@ -65,6 +64,7 @@ $install['sql_list'] = array(
     'WEBENGINE_GUIDES' => 'WEBENGINE_GUIDES',
     'WEBENGINE_GUIDES_TRANSLATIONS' => 'WEBENGINE_GUIDES_TRANSLATIONS',
     'WEBENGINE_MERCADOPAGO_TRANSACTIONS' => 'WEBENGINE_MERCADOPAGO_TRANSACTIONS',
+	'WEBENGINE_PAYMENT_CREDIT_LEDGER' => 'WEBENGINE_PAYMENT_CREDIT_LEDGER',
     'WEBENGINE_NEWS' => 'WEBENGINE_NEWS',
     'WEBENGINE_NEWS_TRANSLATIONS' => 'WEBENGINE_NEWS_TRANSLATIONS',
     'WEBENGINE_PASSCHANGE_REQUEST' => 'WEBENGINE_PASSCHANGE_REQUEST',
@@ -86,37 +86,37 @@ $install['sql_list'] = array(
 
 
 $install['step_list'] = array(
-	array('install_intro.php', 'Intro'),
-	array('install_step_1.php', 'Web Server Requirements'),
-	array('install_step_2.php', 'Database Connection'),
-	array('install_step_3.php', 'Create Tables'),
-	array('install_step_4.php', 'Add Cron Jobs'),
-	array('install_step_5.php', 'Website Configuration'),
+	array('install_intro.php', 'Introducción'),
+	array('install_step_1.php', 'Requisitos del servidor web'),
+	array('install_step_2.php', 'Conexión a la base de datos'),
+	array('install_step_3.php', 'Creación de tablas'),
+	array('install_step_4.php', 'Tareas programadas'),
+	array('install_step_5.php', 'Configuración del sitio'),
 );
 
 $install['cron_jobs'] = array(
 	// cron_name,cron_description,cron_file_run,cron_run_time,cron_status,cron_protected,cron_file_md5
-	array('Levels Ranking','Scheduled task to update characters level ranking','levels_ranking.php','300','1','0'),
-	array('Resets Ranking','Scheduled task to update characters reset ranking','resets_ranking.php','300','1','0'),
-	array('Killers Ranking','Scheduled task to update top killers ranking','killers_ranking.php','300','1','0'),
-	array('Master Level Ranking','Scheduled task to update characters master level ranking','masterlevel_ranking.php','300','1','0'),
-	array('Guilds Ranking','Scheduled task to update top guilds ranking','guilds_ranking.php','300','1','0'),
-	array('MasterReset Ranking','Scheduled task to update characters MasterReset ranking','grandresets_ranking.php','300','1','0'),
-	array('Online Ranking','Scheduled task to update top online ranking','online_ranking.php','300','1','0'),
-	array('Gens Ranking','Scheduled task to update gens ranking','gens_ranking.php','300','1','0'),
-	array('Votes Ranking','Scheduled task to update vote rankings','votes_ranking.php','300','1','0'),
-	array('Castle Siege','Saves castle siege information in cache','castle_siege.php','300','1','0'),
-	array('Ban System','Scheduled task to lift temporal bans','temporal_bans.php','300','1','0'),
-	array('Server Info','Scheduled task to update the sidebar statistics information','server_info.php','300','1','0'),
-	array('Account Country','Scheduled task to detect the accounts country by their ip address','account_country.php','60','1','0'),
-	array('Character Country','Scheduled task to cache characters country','character_country.php','300','1','0'),
-	array('Online Characters','Scheduled task to cache online characters','online_characters.php','300','1','0'),
-	array('General Ranking','Scheduled task to update characters General Ranking','general_ranking.php','300','1','0'),
-	array('Blood Castle Ranking','Scheduled task to update characters BC Ranking','bloodcastle_ranking.php','300','1','0'),
-	array('Chaos Castle Ranking','Scheduled task to update characters CC Ranking','chaoscastle_ranking.php','300','1','0'),
-	array('Devil Square Ranking','Scheduled task to update characters DS Ranking','devilsquare_ranking.php','300','1','0'),
-	array('Illusion Temple Ranking','Scheduled task to update characters IT Ranking','illusiontemple_ranking.php','300','1','0'),
-	array('Duel Ranking','Scheduled task to update characters Duel ranking','duel_ranking.php','300','1','0'),
+	array('Ranking de niveles','Actualiza la clasificación de personajes por nivel','levels_ranking.php','300','1','0'),
+	array('Ranking de reinicios','Actualiza la clasificación de personajes por reinicios','resets_ranking.php','300','1','0'),
+	array('Ranking de asesinatos','Actualiza la clasificación de los mejores asesinos','killers_ranking.php','300','1','0'),
+	array('Ranking de nivel maestro','Actualiza la clasificación de personajes por nivel maestro','masterlevel_ranking.php','300','1','0'),
+	array('Ranking de clanes','Actualiza la clasificación de los mejores clanes','guilds_ranking.php','300','1','0'),
+	array('Ranking de reinicios maestros','Actualiza la clasificación de personajes por MasterReset','grandresets_ranking.php','300','1','0'),
+	array('Ranking de jugadores en línea','Actualiza la clasificación de jugadores conectados','online_ranking.php','300','1','0'),
+	array('Ranking Gens','Actualiza la clasificación de Gens','gens_ranking.php','300','1','0'),
+	array('Ranking de votos','Actualiza la clasificación de votos','votes_ranking.php','300','1','0'),
+	array('Castle Siege','Guarda en caché la información de Castle Siege','castle_siege.php','300','1','0'),
+	array('Sistema de bloqueos','Retira los bloqueos temporales vencidos','temporal_bans.php','300','1','0'),
+	array('Información del servidor','Actualiza las estadísticas del panel lateral','server_info.php','300','1','0'),
+	array('País de las cuentas','Detecta el país de las cuentas mediante su dirección IP','account_country.php','60','1','0'),
+	array('País de los personajes','Guarda en caché el país de los personajes','character_country.php','300','1','0'),
+	array('Personajes en línea','Guarda en caché los personajes conectados','online_characters.php','300','1','0'),
+	array('Ranking general','Actualiza la clasificación general de personajes','general_ranking.php','300','1','0'),
+	array('Ranking de Blood Castle','Actualiza la clasificación de Blood Castle','bloodcastle_ranking.php','300','1','0'),
+	array('Ranking de Chaos Castle','Actualiza la clasificación de Chaos Castle','chaoscastle_ranking.php','300','1','0'),
+	array('Ranking de Devil Square','Actualiza la clasificación de Devil Square','devilsquare_ranking.php','300','1','0'),
+	array('Ranking de Illusion Temple','Actualiza la clasificación de Illusion Temple','illusiontemple_ranking.php','300','1','0'),
+	array('Ranking de duelos','Actualiza la clasificación de duelos','duel_ranking.php','300','1','0'),
 	// TvT queda fuera hasta que exista un cron y una consulta compatibles con su módulo.
 );
 

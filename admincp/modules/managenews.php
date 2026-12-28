@@ -18,8 +18,8 @@ $News = new News();
 if($News->isNewsDirWritable()) {
 
 	# Eliminar noticia
-	if(isset($_REQUEST['delete'])) {
-		$deleteNews = $News->removeNews($_REQUEST['delete']);
+	if(isset($_POST['delete'])) {
+		$deleteNews = $News->removeNews($_POST['delete']);
 		$News->cacheNews();
 		$News->updateNewsCacheIndex();
 		if($deleteNews) {
@@ -30,10 +30,10 @@ if($News->isNewsDirWritable()) {
 	}
 	
 	# Eliminar traducción
-	if(isset($_GET['deletetranslation']) && isset($_GET['language'])) {
+	if(isset($_POST['deletetranslation'], $_POST['language']) && is_string($_POST['deletetranslation']) && is_string($_POST['language'])) {
 		try {
-			$News->setId($_GET['deletetranslation']);
-			$News->setLanguage($_GET['language']);
+			$News->setId($_POST['deletetranslation']);
+			$News->setLanguage($_POST['language']);
 			$News->deleteNewsTranslation();
 			$News->updateNewsCacheIndex();
 			redirect(1, 'admincp/?module=managenews');
@@ -43,7 +43,7 @@ if($News->isNewsDirWritable()) {
 	}
 	
 	# Actualizar caché
-	if(isset($_REQUEST['cache']) && $_REQUEST['cache'] == 1) {
+	if(isset($_POST['cache']) && $_POST['cache'] === '1') {
 		$cacheNews = $News->cacheNews();
 		$News->updateNewsCacheIndex();
 		if($cacheNews) {
@@ -64,7 +64,7 @@ if($News->isNewsDirWritable()) {
         <?php echo htmlspecialchars($row['news_title'],ENT_QUOTES,'UTF-8'); ?>
       </a>
       <div style="float:right;display:flex;gap:6px;">
-        <a class="csmu-btn csmu-btn-danger csmu-btn-xs" href="<?php echo admincp_base("managenews&delete=".$row['news_id']); ?>">Eliminar</a>
+        <form method="post" action="<?php echo htmlspecialchars(admincp_base('managenews'), ENT_QUOTES, 'UTF-8'); ?>" style="display:inline"><input type="hidden" name="delete" value="<?php echo (int)$row['news_id']; ?>"><button type="submit" class="csmu-btn csmu-btn-danger csmu-btn-xs">Eliminar</button></form>
         <a class="csmu-btn csmu-btn-warning csmu-btn-xs" href="<?php echo admincp_base("editnews&id=".$row['news_id']); ?>">Editar</a>
         <a class="csmu-btn csmu-btn-xs" href="<?php echo admincp_base("addnewstranslation&id=".$row['news_id']); ?>">+ Traducción</a>
       </div>
@@ -87,7 +87,7 @@ if($News->isNewsDirWritable()) {
             foreach($newsTranslations as $translation) {
               echo '<li>[<span style="color:var(--accent)">'.$translation['news_language'].'</span>] '.base64_decode($translation['news_title']).' 
               <a href="'.admincp_base('editnewstranslation&id='.$translation['news_id'].'&language='.$translation['news_language']).'" class="csmu-btn csmu-btn-xs">Editar</a> 
-              <a href="'.admincp_base('managenews&deletetranslation='.$translation['news_id'].'&language='.$translation['news_language']).'" class="csmu-btn csmu-btn-xs">Eliminar</a></li>';
+              <form method="post" action="'.htmlspecialchars(admincp_base('managenews'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="deletetranslation" value="'.(int)$translation['news_id'].'"><input type="hidden" name="language" value="'.htmlspecialchars((string)$translation['news_language'], ENT_QUOTES, 'UTF-8').'"><button type="submit" class="csmu-btn csmu-btn-xs">Eliminar</button></form></li>';
             }
             echo '</ul>';
           } else {
@@ -101,7 +101,7 @@ if($News->isNewsDirWritable()) {
 <?php
 		}
 	}
-	echo '<a class="csmu-btn csmu-btn-primary" href="'.admincp_base("managenews&cache=1").'">Actualizar Caché de Noticias</a>';
+	echo '<form method="post" action="'.htmlspecialchars(admincp_base('managenews'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="cache" value="1"><button type="submit" class="csmu-btn csmu-btn-primary">Actualizar Caché de Noticias</button></form>';
 } else {
 	message('error','La carpeta de caché de noticias no es escribible.');
 }

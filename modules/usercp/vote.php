@@ -37,6 +37,7 @@ try {
 	
 	if(isset($_POST['submit'])) {
 		try {
+			if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) throw new Exception('La sesión del formulario venció. Recarga la página e inténtalo otra vez.');
 			$vote->setUserid($_SESSION['userid']);
 			$vote->setIp($_SERVER['REMOTE_ADDR']);
 			$vote->setVotesiteId($_POST['voting_site_id']);
@@ -57,6 +58,7 @@ try {
 		if(is_array($vote_sites)) {
 			foreach($vote_sites as $thisVotesite) {
 				echo '<form action="" method="post">';
+					echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8').'">';
 					echo '<input type="hidden" name="voting_site_id" value="'.$thisVotesite['votesite_id'].'"/>';
 					echo '<tr>';
 						echo '<td>'.$thisVotesite['votesite_title'].'</td>';

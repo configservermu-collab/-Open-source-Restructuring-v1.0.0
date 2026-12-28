@@ -1,7 +1,23 @@
 <?php 
 class WebShopNew{
 
-    private $_configs;	 
+    private $_configs;
+    public $common;
+    public $dB;
+    public $creditSystem;
+    public $iLevel_Array;
+    public $iOption_Array;
+    public $iType_Weapon_Array;
+    public $iType_Set_Array;
+    public $iIndex_Wings2_Array;
+    public $iIndex_Wings3_Array;
+    public $iIndex_Pendants_Array;
+    public $iIndex_Rings_Array;
+    public $iSocket_Weapons_Array;
+    public $iSocket_Set_Array;
+    public $iHarmony_Weapons_Array;
+    public $iHarmony_Staff_Array;
+    public $iHarmony_Set_Array;
 
     function __construct() {
 

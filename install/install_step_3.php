@@ -25,7 +25,7 @@ try {
 	$recreateRequested = ($step3Action === 'recreate');
 
 	if($continueRequested || $createRequested || $recreateRequested) {
-		if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '', 'install_csrf_token')) throw new Exception('Invalid security token.');
+		if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '', 'install_csrf_token')) throw new Exception('El token de seguridad no es válido.');
 	}
 	if($recreateRequested) {
 		$submittedNonce = (isset($_POST['install_step_3_force_nonce']) && is_string($_POST['install_step_3_force_nonce'])) ? $_POST['install_step_3_force_nonce'] : '';
@@ -35,16 +35,24 @@ try {
 			throw new Exception('Confirma la eliminación usando el formulario actual del instalador.');
 		}
 	}
+	$ledgerDatabaseNames = WebEngineInstallerDatabase::uniqueDatabaseNames(
+		isset($_SESSION['install_sql_db1']) ? $_SESSION['install_sql_db1'] : '',
+		array_key_exists('install_sql_db2', $_SESSION) ? $_SESSION['install_sql_db2'] : null
+	);
+	if($ledgerDatabaseNames === false) throw new Exception('No se pudieron validar los nombres de base para instalar el ledger de pagos.');
+	$selectedInstallDatabaseName = count($ledgerDatabaseNames) > 1 ? $ledgerDatabaseNames[1] : $ledgerDatabaseNames[0];
+	$installWindowsIntegratedAuth = isset($_SESSION['install_sql_integrated_auth']) && $_SESSION['install_sql_integrated_auth'] === true;
 
 	// Conexión a base de datos
-	if(isset($_SESSION['install_sql_db2'])) {
+	if(count($ledgerDatabaseNames) > 1) {
 		$mudb = new dB(
 			$_SESSION['install_sql_host'],
 			$_SESSION['install_sql_port'],
 			$_SESSION['install_sql_db2'],
 			$_SESSION['install_sql_user'],
 			$_SESSION['install_sql_pass'],
-			$_SESSION['install_sql_dsn']
+			$_SESSION['install_sql_dsn'],
+			$installWindowsIntegratedAuth
 		);
 	} else {
 		$mudb = new dB(
@@ -53,18 +61,21 @@ try {
 			$_SESSION['install_sql_db1'],
 			$_SESSION['install_sql_user'],
 			$_SESSION['install_sql_pass'],
-			$_SESSION['install_sql_dsn']
+			$_SESSION['install_sql_dsn'],
+			$installWindowsIntegratedAuth
 		);
 	}
 
-	if($mudb->dead) throw new Exception("Could not connect to database.");
+	if($mudb->dead) throw new Exception("No se pudo conectar a la base de datos.");
 
 	// Validar SQL list
-	if(!is_array($install['sql_list'])) throw new Exception('Could not load WebEngine CMS SQL tables list.');
+	if(!is_array($install['sql_list'])) throw new Exception('No se pudo cargar la lista de tablas SQL de WebEngine.');
+	$sqlDirectory = __DIR__ . DIRECTORY_SEPARATOR . 'sql';
 
 	foreach($install['sql_list'] as $sqlFileName => $sqlTableName) {
-		if(!file_exists('sql/' . $sqlFileName . '.sql')) {
-			throw new Exception('Missing SQL file: sql/' . $sqlFileName . '.sql');
+		$sqlFilePath = $sqlDirectory . DIRECTORY_SEPARATOR . $sqlFileName . '.sql';
+		if(!is_file($sqlFilePath) || !is_readable($sqlFilePath)) {
+			throw new Exception('Falta el archivo SQL: sql/' . $sqlFileName . '.sql');
 		}
 	}
 
@@ -73,7 +84,8 @@ try {
 	echo '<div class="list-group">';
 
 	foreach($install['sql_list'] as $sqlFileName => $sqlTableName) {
-		$sqlFileContents = file_get_contents('sql/' . $sqlFileName . '.sql');
+		$sqlFilePath = $sqlDirectory . DIRECTORY_SEPARATOR . $sqlFileName . '.sql';
+		$sqlFileContents = file_get_contents($sqlFilePath);
 		if(!is_string($sqlFileContents) || trim($sqlFileContents) === '') {
 			echo '<div class="list-group-item">'.$sqlTableName.'<span class="label label-danger pull-right">SQL ausente</span></div>';
 			$error = true;
@@ -88,7 +100,7 @@ try {
 			"SELECT * FROM sysobjects WHERE xtype = 'U' AND name = ?",
 			array($sqlTableName)
 		);
-		$protectedTables = array('CashShopData', 'MasterSkillTree');
+		$protectedTables = array('CashShopData', 'MasterSkillTree', 'WEBENGINE_PAYMENT_CREDIT_LEDGER', 'WEBENGINE_MERCADOPAGO_TRANSACTIONS', 'WEBENGINE_PAYPAL_TRANSACTIONS');
 		if($recreateRequested && $tableExists && !in_array($sqlTableName, $protectedTables, true)) {
 			if(!$mudb->query("DROP TABLE " . $sqlTableName)) {
 				echo '<div class="list-group-item">'.$sqlTableName.'<span class="label label-danger pull-right">No se pudo eliminar</span></div>';
@@ -118,6 +130,45 @@ try {
 		}
 		$labelClass = ($statusLabel === 'Falta') ? 'label-warning' : 'label-success';
 		echo '<div class="list-group-item">'.$sqlTableName.'<span class="label '.$labelClass.' pull-right">'.$statusLabel.'</span></div>';
+	}
+
+	$ledgerSqlFile = $sqlDirectory . DIRECTORY_SEPARATOR . 'WEBENGINE_PAYMENT_CREDIT_LEDGER.sql';
+	$ledgerSql = is_file($ledgerSqlFile) && is_readable($ledgerSqlFile) ? file_get_contents($ledgerSqlFile) : false;
+	foreach($ledgerDatabaseNames as $ledgerDatabaseName) {
+		$ledgerDatabase = $ledgerDatabaseName === $selectedInstallDatabaseName ? $mudb : new dB($_SESSION['install_sql_host'], $_SESSION['install_sql_port'], $ledgerDatabaseName, $_SESSION['install_sql_user'], $_SESSION['install_sql_pass'], $_SESSION['install_sql_dsn']);
+		$ledgerExists = !$ledgerDatabase->dead ? $ledgerDatabase->query_fetch_single("SELECT * FROM sysobjects WHERE xtype = 'U' AND name = ?", array('WEBENGINE_PAYMENT_CREDIT_LEDGER')) : false;
+		$ledgerReady = is_string($ledgerSql) && trim($ledgerSql) !== '' && !$ledgerDatabase->dead && $ledgerExists !== false;
+		if($ledgerReady && !$ledgerExists) {
+			$ledgerReady = ($createRequested || $recreateRequested) ? $ledgerDatabase->query($ledgerSql) : false;
+		}
+		if($ledgerReady) $ledgerReady = WebEngineInstallerDatabase::hasPaymentLedgerSchema($ledgerDatabase);
+		$safeLedgerDatabaseName = htmlspecialchars($ledgerDatabaseName, ENT_QUOTES, 'UTF-8');
+		if(!$ledgerReady) {
+			echo '<div class="list-group-item">WEBENGINE_PAYMENT_CREDIT_LEDGER ('.$safeLedgerDatabaseName.')<span class="label label-danger pull-right">Falta o error</span></div>';
+			$error = true;
+			$allTablesReady = false;
+		} else {
+			echo '<div class="list-group-item">WEBENGINE_PAYMENT_CREDIT_LEDGER ('.$safeLedgerDatabaseName.')<span class="label label-success pull-right">Lista</span></div>';
+		}
+	}
+	$mercadoPagoSqlFile = $sqlDirectory . DIRECTORY_SEPARATOR . 'WEBENGINE_MERCADOPAGO_TRANSACTIONS.sql';
+	$mercadoPagoSql = is_file($mercadoPagoSqlFile) && is_readable($mercadoPagoSqlFile) ? file_get_contents($mercadoPagoSqlFile) : false;
+	foreach($ledgerDatabaseNames as $paymentDatabaseName) {
+		$paymentDatabase = $paymentDatabaseName === $selectedInstallDatabaseName ? $mudb : new dB($_SESSION['install_sql_host'], $_SESSION['install_sql_port'], $paymentDatabaseName, $_SESSION['install_sql_user'], $_SESSION['install_sql_pass'], $_SESSION['install_sql_dsn']);
+		$transactionsExist = !$paymentDatabase->dead ? $paymentDatabase->query_fetch_single("SELECT * FROM sysobjects WHERE xtype = 'U' AND name = ?", array('WEBENGINE_MERCADOPAGO_TRANSACTIONS')) : false;
+		$transactionsReady = is_string($mercadoPagoSql) && trim($mercadoPagoSql) !== '' && !$paymentDatabase->dead && $transactionsExist !== false;
+		if($transactionsReady && !$transactionsExist) {
+			$transactionsReady = ($createRequested || $recreateRequested) ? $paymentDatabase->query($mercadoPagoSql) : false;
+		}
+		if($transactionsReady) $transactionsReady = WebEngineInstallerDatabase::hasMercadoPagoTransactionsSchema($paymentDatabase);
+		$safePaymentDatabaseName = htmlspecialchars($paymentDatabaseName, ENT_QUOTES, 'UTF-8');
+		if(!$transactionsReady) {
+			echo '<div class="list-group-item">WEBENGINE_MERCADOPAGO_TRANSACTIONS ('.$safePaymentDatabaseName.')<span class="label label-danger pull-right">Falta o esquema incompatible</span></div>';
+			$error = true;
+			$allTablesReady = false;
+		} else {
+			echo '<div class="list-group-item">WEBENGINE_MERCADOPAGO_TRANSACTIONS ('.$safePaymentDatabaseName.')<span class="label label-success pull-right">Lista</span></div>';
+		}
 	}
 	echo '</div>';
 

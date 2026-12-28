@@ -1,36 +1,42 @@
 <?php
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
+header('Content-Type: application/json; charset=utf-8');
+require_once(__DIR__ . '/../../includes/ajax_bootstrap.php');
 
-header('Content-Type: application/json');
-
+if(!admincpAjaxAuthorized(true, true)) {
+    http_response_code(403);
+    echo json_encode(array('success' => false, 'message' => 'No autorizado.'));
+    exit;
+}
+if(!isset($_POST['config']) || !is_array($_POST['config'])) {
+    http_response_code(400);
+    echo json_encode(array('success' => false, 'message' => 'Configuración inválida.'));
+    exit;
+}
 $configFile = __DIR__ . '/../cache/guides_module_config.json';
-
-// Validaci贸n del POST
-if (!isset($_POST['config']) || !is_array($_POST['config'])) {
-    echo json_encode(['success' => false, 'message' => 'POST inv谩lido.']);
+$current = array();
+if(is_file($configFile)) {
+    $decoded = json_decode(file_get_contents($configFile), true);
+    if(!is_array($decoded)) {
+        http_response_code(500);
+        echo json_encode(array('success' => false, 'message' => 'La configuración actual no es válida.'));
+        exit;
+    }
+    $current = $decoded;
+}
+$input = $_POST['config'];
+foreach($input as $key => $value) {
+    if(!is_string($key) || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $key) || (!is_scalar($value) && $value !== null)) {
+        http_response_code(400);
+        echo json_encode(array('success' => false, 'message' => 'Configuración inválida.'));
+        exit;
+    }
+}
+if(isset($input['guides_short'])) $input['guides_short'] = $input['guides_short'] === 'on' || $input['guides_short'] === true;
+$merged = array_merge($current, $input);
+$encoded = json_encode($merged, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+if(!is_string($encoded) || file_put_contents($configFile, $encoded, LOCK_EX) === false) {
+    http_response_code(500);
+    echo json_encode(array('success' => false, 'message' => 'No se pudo guardar la configuración.'));
     exit;
 }
-
-// Leer config anterior (si existe)
-$currentConfig = file_exists($configFile) ? json_decode(file_get_contents($configFile), true) : [];
-
-// Normalizar guides_short como booleano
-$_POST['config']['guides_short'] = isset($_POST['config']['guides_short']) && $_POST['config']['guides_short'] === 'on';
-
-// Merge con lo nuevo
-$mergedConfig = array_merge($currentConfig, $_POST['config']);
-
-// Validar permisos de escritura
-if (!is_writable(dirname($configFile))) {
-    echo json_encode(['success' => false, 'message' => 'La carpeta cache/ no tiene permisos de escritura.']);
-    exit;
-}
-
-// Guardar el archivo
-if (file_put_contents($configFile, json_encode($mergedConfig, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE))) {
-    echo json_encode(['success' => true]);
-} else {
-    echo json_encode(['success' => false, 'message' => 'Error al guardar el archivo.']);
-}
+echo json_encode(array('success' => true));

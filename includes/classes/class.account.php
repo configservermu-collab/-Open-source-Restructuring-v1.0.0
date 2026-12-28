@@ -13,6 +13,8 @@
  * http://opensource.org/licenses/MIT
  */
 
+require_once __DIR__ . '/class.registrationverification.php';
+
 class Account extends common {
 	
 	private $_defaultAccountSerial = '1111111111111';
@@ -52,6 +54,7 @@ class Account extends common {
 		
 		# WebEngine Email Verification System (EVS)
 		if($regCfg['verify_email']) {
+			if(WebEnginePublicOrigin::configuredBaseUrl(config('website_origin', true), __RELATIVE_ROOT__) === false) throw new Exception('Configura el origen HTTPS del sitio en AdminCP antes de enviar correos de verificación.');
 			# check if username / email exists
 			if($this->checkUsernameEVS($username)) throw new Exception(lang('error_10',true));
 			if($this->checkEmailEVS($email)) throw new Exception(lang('error_11',true));
@@ -186,6 +189,7 @@ class Account extends common {
 		# request data
 		$auth_code = mt_rand(111111,999999);
 		$link = $this->generatePasswordChangeVerificationURL($userid, $auth_code);
+		if(!is_string($link) || $link === '') throw new Exception('Configura el origen HTTPS del sitio antes de solicitar el cambio por correo.');
 		
 		# add request to database
 		$addRequest = $this->addPasswordChangeRequest($userid, $new_password, $auth_code);
@@ -270,87 +274,47 @@ class Account extends common {
 	}
 	
 	public function passwordRecoveryProcess($user_email, $ip_address) {
-		if(!check_value($user_email)) throw new Exception(lang('error_30',true));
-		if(!check_value($ip_address)) throw new Exception(lang('error_30',true));
-		if(!Validator::Email($user_email)) throw new Exception(lang('error_30',true));
-		if(!Validator::Ip($ip_address)) throw new Exception(lang('error_30',true));
-		
-		if(!$this->emailExists($user_email)) throw new Exception(lang('error_30',true));
-		
-		$user_id = $this->retrieveUserIDbyEmail($user_email);
-		if(!check_value($user_id)) throw new Exception(lang('error_23',true));
-		
-		$accountData = $this->accountInformation($user_id);
-		if(!is_array($accountData)) throw new Exception(lang('error_23',true));
-		
-		# Account Recovery Code
-		$arc = $this->generateAccountRecoveryCode($accountData[_CLMN_MEMBID_], $accountData[_CLMN_USERNM_]);
-
-		# Account Recovery URL
-		$aru = $this->generateAccountRecoveryLink($accountData[_CLMN_MEMBID_], $accountData[_CLMN_EMAIL_], $arc);
-		
-		# send email
-		try {
-			$email = new Email();
-			$email->setTemplate('PASSWORD_RECOVERY_REQUEST');
-			$email->addVariable('{USERNAME}', $accountData[_CLMN_USERNM_]);
-			$email->addVariable('{DATE}', date("Y-m-d @ h:i a"));
-			$email->addVariable('{IP_ADDRESS}', $ip_address);
-			$email->addVariable('{LINK}', $aru);
-			$email->addAddress($accountData[_CLMN_EMAIL_]);
-			$email->send();
-			
-			message('success', lang('success_6',true));
-		} catch (Exception $ex) {
-			if($this->_debug) {
-				throw new Exception($ex->getMessage());
-			} else {
-				throw new Exception(lang('error_23',true));
+		$userEmail = is_string($user_email) ? trim($user_email) : '';
+		$clientIp = is_string($ip_address) ? trim($ip_address) : '';
+		$genericMessage = lang('success_6', true);
+		$allowed = PasswordRecoveryStore::allowRequest($clientIp, $userEmail);
+		$baseUrl = WebEnginePublicOrigin::configuredBaseUrl(config('website_origin', true), __RELATIVE_ROOT__);
+		if($allowed && $baseUrl !== false && Validator::Email($userEmail) && Validator::Ip($clientIp)) {
+			try {
+				if($this->emailExists($userEmail)) {
+					$userId = $this->retrieveUserIDbyEmail($userEmail);
+					$accountData = check_value($userId) ? $this->accountInformation($userId) : false;
+					if(is_array($accountData)) {
+						$token = PasswordRecoveryStore::issue($accountData[_CLMN_MEMBID_]);
+						if(is_string($token)) {
+							$email = new Email();
+							$email->setTemplate('PASSWORD_RECOVERY_REQUEST');
+							$email->addVariable('{USERNAME}', $accountData[_CLMN_USERNM_]);
+							$email->addVariable('{DATE}', date("Y-m-d @ h:i a"));
+							$email->addVariable('{IP_ADDRESS}', $clientIp);
+							$email->addVariable('{LINK}', $this->generateAccountRecoveryLink($token));
+							$email->addAddress($accountData[_CLMN_EMAIL_]);
+							$email->send();
+						}
+					}
+				}
+			} catch (Exception $ex) {
+				if($this->_debug) error_log('Password recovery request could not be completed.');
 			}
 		}
+		message('success', $genericMessage);
 	}
 	
-	public function passwordRecoveryVerificationProcess($ui, $ue, $key) {
-		if(!check_value($ui)) throw new Exception(lang('error_31',true));
-		if(!check_value($ue)) throw new Exception(lang('error_31',true));
-		if(!check_value($key)) throw new Exception(lang('error_31',true));
-		
-		$user_id = $ui; // user id
-		if(!Validator::UnsignedNumber($user_id)) throw new Exception(lang('error_31',true));
-		
-		$user_email = $ue; // email address
-		if(!$this->emailExists($user_email)) throw new Exception(lang('error_31',true));
-		
-		$accountData = $this->accountInformation($user_id);
-		if(!is_array($accountData)) throw new Exception(lang('error_31',true));
-		
-		$username = $accountData[_CLMN_USERNM_];
-		$gen_key = $this->generateAccountRecoveryCode($user_id, $username);
-		
-		# compare keys
-		if($key != $gen_key) throw new Exception(lang('error_31',true));
-		
-		# update user password
-		$new_password = rand(11111111,99999999);
-		$update_pass = $this->changePassword($user_id, $username, $new_password);
-		if(!$update_pass) throw new Exception(lang('error_23',true));
-
-		try {
-			$email = new Email();
-			$email->setTemplate('PASSWORD_RECOVERY_COMPLETED');
-			$email->addVariable('{USERNAME}', $username);
-			$email->addVariable('{NEW_PASSWORD}', $new_password);
-			$email->addAddress($accountData[_CLMN_EMAIL_]);
-			$email->send();
-			
-			message('success', lang('success_7',true));
-		} catch (Exception $ex) {
-			if($this->_debug) {
-				throw new Exception($ex->getMessage());
-			} else {
-				throw new Exception(lang('error_23',true));
-			}
-		}
+	public function passwordRecoveryVerificationProcess($token, $newPassword, $confirmPassword) {
+		if(!is_string($token) || !PasswordRecoveryStore::isValid($token)) throw new Exception(lang('error_31', true));
+		if(!is_string($newPassword) || !Validator::PasswordLength($newPassword)) throw new Exception(lang('error_7', true));
+		if(!is_string($confirmPassword) || $newPassword !== $confirmPassword) throw new Exception(lang('error_8', true));
+		$userId = PasswordRecoveryStore::consume($token);
+		if(!is_numeric($userId) || (int)$userId < 1) throw new Exception(lang('error_31', true));
+		$accountData = $this->accountInformation((int)$userId);
+		if(!is_array($accountData)) throw new Exception(lang('error_31', true));
+		if(!$this->changePassword((int)$userId, $accountData[_CLMN_USERNM_], $newPassword)) throw new Exception(lang('error_23', true));
+		message('success', 'La contraseña se actualizó. Si no reconoces este cambio, contacta con el administrador del servidor.');
 	}
 	
 	public function changeEmailAddress($accountId, $newEmail, $ipAddress) {
@@ -374,7 +338,9 @@ class Account extends common {
 			$userEmail = $accountInfo[_CLMN_EMAIL_];
 			$requestDate = strtotime(date("m/d/Y 23:59"));
 			$key = md5(md5($userName).md5($userEmail).md5($requestDate).md5($newEmail));
-			$verificationLink = __BASE_URL__.'verifyemail/?op=3&uid='.$accountId.'&email='.$newEmail.'&key='.$key;
+			$baseUrl = WebEnginePublicOrigin::configuredBaseUrl(config('website_origin', true), __RELATIVE_ROOT__);
+			if($baseUrl === false) throw new Exception('Configura el origen HTTPS del sitio antes de verificar el cambio de correo.');
+			$verificationLink = $baseUrl.'verifyemail/?op=3&uid='.rawurlencode((string)$accountId).'&email='.rawurlencode($newEmail).'&key='.rawurlencode($key);
 			
 			# send verification email
 			$sendEmail = $this->changeEmailVerificationMail($userName, $userEmail, $newEmail, $verificationLink, $ipAddress);
@@ -407,11 +373,17 @@ class Account extends common {
 	}
 	
 	public function verifyRegistrationProcess($username, $key) {
-		$verifyKey = $this->memuonline->query_fetch_single("SELECT * FROM ".WEBENGINE_REGISTER_ACCOUNT." WHERE registration_account = ? AND registration_key = ?", array($username,$key));
-		if(!is_array($verifyKey)) throw new Exception(lang('error_25',true));
+		$verifyKey = $this->memuonline->query_fetch_single("SELECT * FROM ".WEBENGINE_REGISTER_ACCOUNT." WHERE registration_account = ?", array($username));
+		if(!is_array($verifyKey) || !RegistrationVerification::matches(isset($verifyKey['registration_key']) ? $verifyKey['registration_key'] : null, $key)) throw new Exception(lang('error_25',true));
 		
 		# load registration configs
 		$regCfg = loadConfigurations('register');
+		$expiresAt = is_array($regCfg) ? RegistrationVerification::expiresAt(isset($verifyKey['registration_date']) ? $verifyKey['registration_date'] : null, isset($regCfg['verification_timelimit']) ? $regCfg['verification_timelimit'] : null) : false;
+		if($expiresAt === false) throw new Exception('No se pudo validar el plazo de la solicitud de registro. Contacta al administrador.');
+		if(!RegistrationVerification::isActive($expiresAt)) {
+			$this->deleteRegistrationVerification($username);
+			throw new Exception('El enlace de verificación venció. Inicia el registro nuevamente.');
+		}
 		
 		# insert data
 		$data = array(
@@ -523,7 +495,9 @@ class Account extends common {
 	}
 	
 	private function sendRegistrationVerificationEmail($username, $account_email, $key) {
-		$verificationLink = __BASE_URL__.'verifyemail/?op=2&user='.$username.'&key='.$key;
+		$baseUrl = WebEnginePublicOrigin::configuredBaseUrl(config('website_origin', true), __RELATIVE_ROOT__);
+		if($baseUrl === false) throw new Exception('Configura el origen HTTPS del sitio antes de enviar correos de verificación.');
+		$verificationLink = $baseUrl.'verifyemail/?op=2&user='.rawurlencode($username).'&key='.rawurlencode($key);
 		try {
 			$email = new Email();
 			$email->setTemplate('WELCOME_EMAIL_VERIFICATION');
@@ -557,7 +531,11 @@ class Account extends common {
 		if(!check_value($password)) return;
 		if(!check_value($email)) return;
 		
-		$key = uniqid();
+		try {
+			$key = RegistrationVerification::createToken();
+		} catch(Throwable $exception) {
+			throw new Exception('No se pudo generar un enlace de verificación seguro. Inténtalo más tarde.');
+		}
 		$data = array(
 			$username,
 			$password,
@@ -631,19 +609,11 @@ class Account extends common {
 		}
 	}
 	
-	private function generateAccountRecoveryLink($userid,$email,$recovery_code) {
-		if(!check_value($userid)) return;
-		if(!check_value($recovery_code)) return;
-		
-		$build_url = __BASE_URL__;
-		$build_url .= 'forgotpassword/';
-		$build_url .= '?ui=';
-		$build_url .= $userid;
-		$build_url .= '&ue=';
-		$build_url .= $email;
-		$build_url .= '&key=';
-		$build_url .= $recovery_code;
-		return $build_url;
+	private function generateAccountRecoveryLink($token) {
+		if(!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D', $token)) return '';
+		$baseUrl = WebEnginePublicOrigin::configuredBaseUrl(config('website_origin', true), __RELATIVE_ROOT__);
+		if($baseUrl === false) return false;
+		return $baseUrl . 'forgotpassword/#token=' . rawurlencode($token);
 	}
 	
 }

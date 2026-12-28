@@ -17,7 +17,17 @@ echo '<h2>Registration Settings</h2>';
 
 function saveChanges() {
 	global $_POST;
-	foreach($_POST as $setting) {
+	$verificationHours = isset($_POST['setting_7']) && is_string($_POST['setting_7']) ? filter_var($_POST['setting_7'], FILTER_VALIDATE_INT) : false;
+	if($verificationHours === false || $verificationHours < 1) {
+		message('error', 'El plazo de verificación debe ser un número entero de horas mayor que cero.');
+		return;
+	}
+	if(!isset($_POST['setting_2']) || !is_string($_POST['setting_2']) || !in_array($_POST['setting_2'], array('0', '1'), true)) {
+		message('error', 'El estado de reCAPTCHA no es válido.');
+		return;
+	}
+	foreach($_POST as $key => $setting) {
+		if($key === 'setting_4') continue;
 		if(!check_value($setting)) {
 			message('error','Missing data (complete all fields).');
 			return;
@@ -28,11 +38,28 @@ function saveChanges() {
 	
 	$xml->active = $_POST['setting_1'];
 	$xml->register_enable_recaptcha = $_POST['setting_2'];
-	$xml->register_recaptcha_site_key = $_POST['setting_3'];
-	$xml->register_recaptcha_secret_key = $_POST['setting_4'];
+	$xml->register_recaptcha_site_key = isset($_POST['setting_3']) && is_string($_POST['setting_3']) ? trim($_POST['setting_3']) : '';
+	if(isset($_POST['setting_4']) && !is_string($_POST['setting_4'])) {
+		message('error', 'La clave privada de reCAPTCHA no es válida.');
+		return;
+	}
+	$recaptchaSecret = isset($_POST['setting_4']) ? trim($_POST['setting_4']) : '';
+	if($recaptchaSecret !== '') {
+		if(!RegisterSecretStore::set($recaptchaSecret)) {
+			message('error', 'No se pudo guardar la clave privada de reCAPTCHA en includes/config/. Revisa los permisos.');
+			return;
+		}
+	} else {
+		$recaptchaSecret = RegisterSecretStore::get((string)$xml->register_recaptcha_secret_key);
+	}
+	if($_POST['setting_2'] === '1' && $recaptchaSecret === '') {
+		message('error', 'No se puede activar reCAPTCHA sin una clave privada guardada.');
+		return;
+	}
+	$xml->register_recaptcha_secret_key = '';
 	$xml->send_welcome_email = $_POST['setting_6'];
 	$xml->verify_email = $_POST['setting_5'];
-	$xml->verification_timelimit = $_POST['setting_7'];
+	$xml->verification_timelimit = $verificationHours;
 	$xml->automatic_login = $_POST['setting_8'];
 	
 	$save = $xml->asXML($xmlPath);
@@ -48,8 +75,10 @@ if(isset($_POST['submit_changes'])) {
 }
 
 loadModuleConfigs('register');
+$recaptchaSecretConfigured = RegisterSecretStore::get((string)mconfig('register_recaptcha_secret_key')) !== '';
 ?>
 <form action="" method="post">
+	<input type="hidden" name="csrf_token" value="<?=htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8')?>"/>
 	<table class="table table-striped table-bordered table-hover module_config_tables">
 		<tr>
 			<th>Status<br/><span>Enable/disable the registration module.</span></th>
@@ -66,13 +95,14 @@ loadModuleConfigs('register');
 		<tr>
 			<th>Recaptcha Site Key<br/></th>
 			<td>
-				<input class="input-xxlarge" type="text" name="setting_3" value="<?php echo mconfig('register_recaptcha_site_key'); ?>"/>
+				<input class="input-xxlarge" type="text" name="setting_3" value="<?php echo htmlspecialchars((string)mconfig('register_recaptcha_site_key'), ENT_QUOTES, 'UTF-8'); ?>"/>
 			</td>
 		</tr>
 		<tr>
 			<th>Recaptcha Secret Key<br/></th>
 			<td>
-				<input class="input-xxlarge" type="text" name="setting_4" value="<?php echo mconfig('register_recaptcha_secret_key'); ?>"/>
+				<input class="input-xxlarge" type="password" name="setting_4" value="" autocomplete="new-password" maxlength="4096"/>
+				<p class="help-block"><?php echo $recaptchaSecretConfigured ? 'Hay una clave privada guardada. Déjala vacía para conservarla.' : 'Guarda aquí la clave privada nueva que generes en Google reCAPTCHA.'; ?></p>
 			</td>
 		</tr>
 		<tr>

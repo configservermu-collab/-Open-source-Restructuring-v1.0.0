@@ -7,9 +7,33 @@ api/*.log
 !**/cache/.gitkeep
 **/logs/*
 !**/logs/.gitkeep
+!includes/logs/.htaccess
 error_log
 *.log
+includes/config/admincp_auth.json
+includes/config/admincp_auth.json.lock
+includes/config/admincp_auth.json.tmp.*
+includes/config/mercadopago.secrets.json
+includes/config/mercadopago.secrets.json.lock
+includes/config/mercadopago.secrets.json.tmp.*
+includes/config/register.secrets.json
+includes/config/register.secrets.json.lock
+includes/config/register.secrets.json.tmp.*
+includes/config/password_recovery.json
+includes/config/password_recovery.json.lock
+includes/config/password_recovery.json.tmp.*
 api/mercadopago/vendor/
 
 # Configuración local y secretos
 includes/config/webengine.json
+includes/config/webengine.json.tmp.*
+includes/config/webengine.qa.local.json
+includes/config/webengine.qa.local.json.lock
+includes/config/webengine.qa.local.json.tmp.*
+includes/config/trusted_proxies.json
+includes/config/trusted_proxies.json.lock
+includes/config/trusted_proxies.json.tmp.*
+includes/config/cron_execution.lock
+includes/config/cpanel_cron_setup.lock
+includes/config/cron_run_status.json
+includes/config/cron_run_status.json.tmp.*

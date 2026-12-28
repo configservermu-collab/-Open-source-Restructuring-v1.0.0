@@ -1,165 +1,273 @@
 <?php
-   
-    require 'class/class.php'; 
+$requestMethod = isset($_SERVER['REQUEST_METHOD']) && is_string($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) : '';
+if($requestMethod !== 'POST') {
+	http_response_code(405);
+	header('Allow: POST');
+	header('Cache-Control: no-store');
+	exit;
+}
 
-    loadModuleConfigs('donation.mercadopago');
-    
-    $raw_post_data = file_get_contents('php://input');
-    $json_string = json_decode($raw_post_data, true);
-    
-    $myPost = array();
-    $id = $json_string['data']['id'];
-    $action = $json_string['action'];
-    
-    @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "\n\n=== NEW WEBHOOK ===\n".date('Y-m-d H:i:s')."\n", FILE_APPEND);
-    @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "Action: {$action}\n", FILE_APPEND);
-    @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "Payment ID: {$id}\n", FILE_APPEND);
+$rawBody = file_get_contents('php://input', false, null, 0, 65537);
+if(!is_string($rawBody) || strlen($rawBody) > 65536) {
+	http_response_code(413);
+	header('Cache-Control: no-store');
+	exit;
+}
 
-    if($action == "payment.created" || $action == "payment.updated"){
-     
-        $ACCESS_TOKEN = mconfig('access_token');;
-        $url = 'https://api.mercadopago.com/v1/payments/'.$id.'?access_token='.$ACCESS_TOKEN;
+require_once(__DIR__ . '/class/class.php');
+loadModuleConfigs('donation.mercadopago');
+header('Cache-Control: no-store');
 
-        $response = file_get_contents($url);
+$notification = json_decode($rawBody, true, 32);
+if(!is_array($notification) || !isset($notification['action']) || !is_string($notification['action'])) {
+	http_response_code(400);
+	exit;
+}
+$action = $notification['action'];
+if(!in_array($action, array('payment.created', 'payment.updated'), true)) {
+	http_response_code(200);
+	exit;
+}
 
-        if($response){
-        
-            $json = json_decode($response, true);
-            
-            @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "Payment Status: ".$json["status"]."\n", FILE_APPEND);
-            @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "External Reference: ".$json["external_reference"]."\n", FILE_APPEND);
-            
-            //IP DEL COMPRADOR
-            $check_ip_payed = $json["additional_info"]["ip_address"];
-            //USUARIO DE MERCADO PAGO DEL COMPRADOR
-            $check_user_mc_payed = $json["statement_descriptor"];
-            //ID DE LA COMPRA
-            $check_id_bought = $json["id"];
-            //DESCRIPCION DE LA COMPRA (ya no la usamos para datos)
-            $check_description = $json["description"];
-            //NOMBRE DE LA TARJETA UTILIZADA
-            $check_card = $json["payment_method_id"];
-            //METODO DE PAGO
-            $check_method_payed = $json["payment_type_id"];
-            //Nombre propietario de la tarjeta
-            $check_card_name = $json["card"]["cardholder"]["name"];
-            //DNI propietario de la tarjeta
-            $check_card_dni = $json["card"]["cardholder"]["identification"]["number"];
-            //Fecha de cración
-            $check_date_create = $json["date_created"];
+$paymentIdValue = isset($notification['data']) && is_array($notification['data']) && array_key_exists('id', $notification['data']) ? $notification['data']['id'] : null;
+if(!is_string($paymentIdValue) && !is_int($paymentIdValue)) {
+	http_response_code(400);
+	exit;
+}
+$paymentId = trim((string)$paymentIdValue);
+if($paymentId === '' || strlen($paymentId) > 25 || !ctype_digit($paymentId)) {
+	http_response_code(400);
+	exit;
+}
 
-            //Fecha de ultima actualización
-            $check_last_date_update = $json["card"]["date_last_updated"];
-            //MONTO PAGADO
-            $check_total_payed = $json["transaction_amount"];
-            //TIPO DE MONEDA DE PAGO
-            $check_type_coin = $json["currency_id"];
-            //ESTADO DE LA COMPRA
-            $check_state = $json["status"];
-            //DETALLE DEL ESTADO DE LA COMPRA
-            $check_detail_state = $json["status_detail"];
-            //Dato aprobado
-            $check_date_approved = $json["date_approved"];
-            
-            //CORRECCIÓN: Leer desde external_reference en lugar de description
-            $external_ref = $json["external_reference"] ?? '';
-            $datoCompra = explode ("|", (string)$external_ref);
-            $userMu = trim((string)($datoCompra[0] ?? ''));
-            $Credits = isset($datoCompra[1]) ? (int)$datoCompra[1] : 0;
-            $currencyConfig = isset($datoCompra[2]) ? (int)$datoCompra[2] : (int)mconfig('credit_config');
+$queryPaymentId = isset($_GET['data_id']) && is_string($_GET['data_id']) ? trim($_GET['data_id']) : '';
+if($queryPaymentId === '' || strlen($queryPaymentId) > 25 || !ctype_digit($queryPaymentId) || $queryPaymentId !== $paymentId) {
+	http_response_code(400);
+	exit;
+}
 
-            // Log para debugging
-            @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "External Ref: {$external_ref}\n", FILE_APPEND);
-            @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "User: {$userMu}, Credits: {$Credits}, CurrencyID: {$currencyConfig}\n", FILE_APPEND);
+$signatureHeader = isset($_SERVER['HTTP_X_SIGNATURE']) && is_string($_SERVER['HTTP_X_SIGNATURE']) ? $_SERVER['HTTP_X_SIGNATURE'] : '';
+$requestId = isset($_SERVER['HTTP_X_REQUEST_ID']) && is_string($_SERVER['HTTP_X_REQUEST_ID']) ? $_SERVER['HTTP_X_REQUEST_ID'] : '';
+$webhookSecret = MercadoPagoSecretStore::get('webhook_secret', (string)mconfig('webhook_secret'));
+if($webhookSecret === '') {
+	http_response_code(503);
+	exit;
+}
+if(!access_db::verifyWebhookSignature($signatureHeader, $requestId, $paymentId, $webhookSecret)) {
+	http_response_code(401);
+	exit;
+}
 
-            //Buscamos el user Id
-            $checkUserID = access_db::userID($userMu);
-            $userID = null;
-            
-            if($checkUserID && is_array($checkUserID)){
-                if(isset($checkUserID['memb_guid'])){
-                    $userID = $checkUserID['memb_guid'];
-                } elseif(isset($checkUserID[0]) && is_array($checkUserID[0]) && isset($checkUserID[0]['memb_guid'])) {
-                    $userID = $checkUserID[0]['memb_guid'];
-                }
-            }
+$accessToken = MercadoPagoSecretStore::get('access_token', (string)mconfig('access_token'));
+if($accessToken === '' || !function_exists('curl_init')) {
+	http_response_code(503);
+	exit;
+}
+$curl = curl_init('https://api.mercadopago.com/v1/payments/' . rawurlencode($paymentId));
+if($curl === false) {
+	http_response_code(503);
+	exit;
+}
+curl_setopt_array($curl, array(
+	CURLOPT_RETURNTRANSFER => true,
+	CURLOPT_CONNECTTIMEOUT => 5,
+	CURLOPT_TIMEOUT => 10,
+	CURLOPT_SSL_VERIFYPEER => true,
+	CURLOPT_SSL_VERIFYHOST => 2,
+	CURLOPT_FOLLOWLOCATION => false,
+	CURLOPT_HTTPHEADER => array(
+		'Authorization: Bearer ' . $accessToken,
+		'Accept: application/json',
+	),
+));
+$paymentResponse = curl_exec($curl);
+$paymentHttpStatus = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+$paymentCurlError = curl_errno($curl);
+curl_close($curl);
+if(!is_string($paymentResponse) || $paymentCurlError !== 0 || $paymentHttpStatus < 200 || $paymentHttpStatus >= 300) {
+	http_response_code(502);
+	exit;
+}
+$payment = json_decode($paymentResponse, true, 32);
+if(!is_array($payment) || !isset($payment['id'], $payment['status'], $payment['status_detail'])
+	|| (!is_string($payment['id']) && !is_int($payment['id']))
+	|| (string)$payment['id'] !== $paymentId
+	|| !is_string($payment['status']) || !is_string($payment['status_detail'])) {
+	http_response_code(502);
+	exit;
+}
 
-            if(!$userID && $checkUserID && !is_array($checkUserID)){
-                $userID = $checkUserID;
-            }
-            
-            @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "UserID found: ".($userID ? $userID : 'NULL')."\n", FILE_APPEND);
-            
-            // Si no encontramos el userID, salir
-            if(!$userID){
-                @file_put_contents(sys_get_temp_dir().DIRECTORY_SEPARATOR.'webengine-mercadopago-debug.log', "ERROR: UserID not found, aborting\n\n", FILE_APPEND);
-                die('User not found');
-            }
+$externalReference = isset($payment['external_reference']) && is_string($payment['external_reference']) ? trim($payment['external_reference']) : '';
+$referenceParts = explode('|', $externalReference);
+if(($externalReference === '') || (count($referenceParts) !== 3 && count($referenceParts) !== 4)) {
+	http_response_code(400);
+	exit;
+}
+$accountName = trim($referenceParts[0]);
+$creditsValue = isset($referenceParts[1]) ? $referenceParts[1] : '';
+$creditConfigValue = isset($referenceParts[2]) ? $referenceParts[2] : '';
+if($accountName === '' || strlen($accountName) > 50 || preg_match('/[|\x00-\x1F\x7F]/', $accountName)
+	|| !is_string($creditsValue) || !ctype_digit($creditsValue) || (int)$creditsValue <= 0
+	|| !is_string($creditConfigValue) || !ctype_digit($creditConfigValue)) {
+	http_response_code(400);
+	exit;
+}
+$credits = (int)$creditsValue;
+$creditConfigId = (int)$creditConfigValue;
+$requestedPackIndex = 0;
+if(count($referenceParts) === 4) {
+	$packIndexValue = $referenceParts[3];
+	if(!is_string($packIndexValue) || !ctype_digit($packIndexValue) || (int)$packIndexValue < 1 || (int)$packIndexValue > 10) {
+		http_response_code(400);
+		exit;
+	}
+	$requestedPackIndex = (int)$packIndexValue;
+}
 
-            //creamos un array con toda la info
-            $data = array(
-                'ip_payed' => $check_ip_payed,
-                'userID' => $userID,
-                'user_mercadoPago' => $check_user_mc_payed,
-                'id_compra' => $check_id_bought,
-                'userMu' => $userMu,
-                'Credits' => $Credits,
-                'descript' => $check_description,
-                'card' => $check_card,
-                'card_method' => $check_method_payed,
-                'card_name' => $check_card_name,
-                'card_dni' => $check_card_dni,
-                'card_date_create' => $check_date_create,
-                'card_date_last_update' => $check_last_date_update,
-                'card_mount' => $check_total_payed,
-                'type_coin_payed' => $check_type_coin,
-                'state_compra' => $check_state,
-                'detail_compra' => $check_detail_state,
-                'dato_aprobado' => $check_date_approved,
-            );
+$paidAmountValue = isset($payment['transaction_amount']) ? $payment['transaction_amount'] : null;
+$paidCurrencyValue = isset($payment['currency_id']) ? $payment['currency_id'] : null;
+if(!is_numeric($paidAmountValue) || !is_finite((float)$paidAmountValue) || (float)$paidAmountValue <= 0 || !is_string($paidCurrencyValue)) {
+	http_response_code(400);
+	exit;
+}
+$paidAmountCents = (int)round((float)$paidAmountValue * 100);
+$paidCurrency = strtoupper(trim($paidCurrencyValue));
+if($paidAmountCents <= 0 || !preg_match('/^[A-Z]{3}$/D', $paidCurrency)) {
+	http_response_code(400);
+	exit;
+}
+$configuredCurrency = strtoupper(trim((string)mconfig('mercadopago_currency')));
+$currencyAliases = array(
+	'PESOS ARGENTINOS' => 'ARS',
+	'PESO ARGENTINO' => 'ARS',
+);
+if(isset($currencyAliases[$configuredCurrency])) $configuredCurrency = $currencyAliases[$configuredCurrency];
+if(!preg_match('/^[A-Z]{3}$/D', $configuredCurrency) || $configuredCurrency !== $paidCurrency) {
+	http_response_code(400);
+	exit;
+}
 
-            //Si no existe una base de datos de Mercado Pago La creamos!
-            access_db::checkMcDbStatus();
+$validPack = false;
+$matchedPackIndex = 0;
+$packIndexes = $requestedPackIndex > 0 ? array($requestedPackIndex) : range(1, 10);
+foreach($packIndexes as $candidatePackIndex) {
+	$packPriceValue = mconfig('pack_' . $candidatePackIndex . '_price');
+	$packCreditsValue = mconfig('pack_' . $candidatePackIndex . '_credits');
+	$packCurrencyValue = mconfig('pack_' . $candidatePackIndex . '_currency');
+	if(!is_numeric($packPriceValue) || !is_numeric($packCreditsValue) || !is_numeric($packCurrencyValue)) continue;
+	$packPriceCents = (int)round((float)$packPriceValue * 100);
+	$packCredits = (int)$packCreditsValue;
+	$packCurrencyId = (int)$packCurrencyValue;
+	if($packPriceCents > 0 && $packCredits === $credits && $packCurrencyId === $creditConfigId && $packPriceCents === $paidAmountCents) {
+		$validPack = true;
+		$matchedPackIndex = $candidatePackIndex;
+		break;
+	}
+}
+if(!$validPack) {
+	http_response_code(400);
+	exit;
+}
 
-                //BUSCAMOS EN LA DB QUE ESE ID ESTE REGISTRADO
-                $checkDbId = access_db::checkDbId($id);
+$userLookup = access_db::userID($accountName);
+$userId = null;
+if(is_array($userLookup)) {
+	if(isset($userLookup['memb_guid'])) {
+		$userId = $userLookup['memb_guid'];
+	} elseif(isset($userLookup[0]) && is_array($userLookup[0]) && isset($userLookup[0]['memb_guid'])) {
+		$userId = $userLookup[0]['memb_guid'];
+	}
+} elseif(is_string($userLookup) || is_int($userLookup)) {
+	$userId = $userLookup;
+}
+if(!Validator::UnsignedNumber($userId)) {
+	http_response_code(400);
+	exit;
+}
+$userId = (string)$userId;
 
-                //BUSCAMOS EN LA DB SI ESTA REGISTRADO COMO PAGADO
-                $checkDbStatus = access_db::checkDbStatus($id);
+$paymentStatus = $payment['status'];
+$paymentStatusDetail = $payment['status_detail'];
+$isApproved = $paymentStatus === 'approved' && $paymentStatusDetail === 'accredited';
+$additionalInfo = isset($payment['additional_info']) && is_array($payment['additional_info']) ? $payment['additional_info'] : array();
+$card = isset($payment['card']) && is_array($payment['card']) ? $payment['card'] : array();
+$cardholder = isset($card['cardholder']) && is_array($card['cardholder']) ? $card['cardholder'] : array();
+$identification = isset($cardholder['identification']) && is_array($cardholder['identification']) ? $cardholder['identification'] : array();
+$safeField = static function($value, $maximumLength) {
+	if(!is_scalar($value)) return '';
+	$text = trim((string)$value);
+	$text = preg_replace('/[\x00-\x1F\x7F]/', ' ', $text);
+	return substr($text, 0, $maximumLength);
+};
+$buyerIp = isset($additionalInfo['ip_address']) && is_string($additionalInfo['ip_address']) && filter_var($additionalInfo['ip_address'], FILTER_VALIDATE_IP) ? $additionalInfo['ip_address'] : '';
+$paymentData = array(
+	'ip_payed' => $safeField($buyerIp, 50),
+	'userID' => $safeField($userId, 25),
+	'user_mercadoPago' => $safeField(isset($payment['statement_descriptor']) ? $payment['statement_descriptor'] : '', 50),
+	'id_compra' => $paymentId,
+	'userMu' => $safeField($accountName, 50),
+	'Credits' => $safeField($credits, 50),
+	'descript' => $safeField(isset($payment['description']) ? $payment['description'] : '', 50),
+	'card' => $safeField(isset($payment['payment_method_id']) ? $payment['payment_method_id'] : '', 50),
+	'card_method' => $safeField(isset($payment['payment_type_id']) ? $payment['payment_type_id'] : '', 50),
+	'card_name' => $safeField(isset($cardholder['name']) ? $cardholder['name'] : '', 50),
+	'card_dni' => $safeField(isset($identification['number']) ? $identification['number'] : '', 50),
+	'card_date_create' => $safeField(isset($payment['date_created']) ? $payment['date_created'] : '', 50),
+	'card_date_last_update' => $safeField(isset($card['date_last_updated']) ? $card['date_last_updated'] : '', 50),
+	'card_mount' => $safeField($paidAmountValue, 20),
+	'type_coin_payed' => $safeField($paidCurrency, 10),
+	'state_compra' => $safeField($paymentStatus, 50),
+	'detail_compra' => $safeField($paymentStatusDetail, 50),
+	'dato_aprobado' => $safeField(isset($payment['date_approved']) ? $payment['date_approved'] : '', 50),
+);
+if(!access_db::checkMcDbStatus()) {
+	http_response_code(503);
+	exit;
+}
 
+try {
+	$paymentExists = access_db::checkDbId($paymentId);
+	$alreadyApproved = $paymentExists && access_db::checkDbStatus($paymentId);
+	if($isApproved && !$alreadyApproved) {
+		// Pending/processing is retryable: the ledger is the source of truth if the callback is repeated.
+		$paymentData['state_compra'] = 'processing';
+	}
+	if($paymentExists) {
+		if(!access_db::Update($paymentId, $paymentData['state_compra'], $paymentData['detail_compra'], $paymentData['dato_aprobado'])) {
+			http_response_code(503);
+			exit;
+		}
+	} else {
+		$registered = access_db::registerPayDb($paymentData);
+		if(!$registered && !access_db::checkDbId($paymentId)) {
+			http_response_code(503);
+			exit;
+		}
+	}
 
-            //MP INFORMA QUE EL PAGO ESTA APROBADO Y ACREDITADO 
-            if($check_state === "approved" && $check_detail_state === "accredited"){
-                
-                //SI NO SE ENCUENTRÒ EL ID EN LA BASE DE DATOS, REGISTRAMOS EL NUEVO PAGO EN CASHOPDATA
-                if(!$checkDbId){
-                    // Registrar primero en DB para evitar duplicados
-                    access_db::registerPayDb($data);
-                    // Luego acreditar los coins
-                    access_db::success($userID, $Credits, $currencyConfig);
+	if(!$isApproved) {
+		http_response_code(200);
+		exit;
+	}
+	if($alreadyApproved) {
+		// Legacy approved rows may predate the credit ledger; do not risk crediting them twice.
+		http_response_code(200);
+		exit;
+	}
 
-                }else{//<--- EL PAGO SE ENCUENTRA REGISTRADO EN LA BASE DE DATOS
-                    if(!$checkDbStatus){//<-- EL PAGO NO ESTA REGISTRADO COMO Approved EN LA DB
-                        // Actualizar primero el estado
-                        access_db::Update($id, $check_state, $check_detail_state, $check_date_approved);
-                        // Luego acreditar los coins
-                        access_db::success($userID, $Credits, $currencyConfig);
-						
-                    }
-                }
-            //Si el pago esta Pendiente u otro Motivo
-            }else{
-                //SI NO SE ENCUENTRÒ EL ID EN LA BASE DE DATOS, REGISTRAMOS EN LA DB DE MERCADO PAGO (Q EL PAGO NO ESTA SUCCESS)
-                if(!$checkDbId){
-                    access_db::registerPayDb($data);
+	$accessDatabase = new access_db();
+	$creditResult = $accessDatabase->creditOnce($userId, $credits, $creditConfigId, 'mercadopago', $paymentId);
+	if($creditResult !== 'credited' && $creditResult !== 'duplicate') {
+		http_response_code(503);
+		exit;
+	}
+	if(!access_db::Update($paymentId, $paymentStatus, $paymentStatusDetail, $paymentData['dato_aprobado'])) {
+		http_response_code(503);
+		exit;
+	}
+} catch(Throwable $exception) {
+	http_response_code(503);
+	exit;
+}
 
-                }
-            }
-           
-            
-
-             
-        }
-     
-    }
-?>
+http_response_code(200);

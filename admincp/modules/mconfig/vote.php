@@ -56,8 +56,8 @@ if(isset($_POST['votesite_add_submit'])) {
 	}
 }
 
-if(isset($_REQUEST['deletesite'])) {
-	$delete = $vote->deleteVotesite($_REQUEST['deletesite']);
+if(isset($_POST['deletesite']) && is_string($_POST['deletesite']) && Validator::UnsignedNumber($_POST['deletesite'])) {
+	$delete = $vote->deleteVotesite((int)$_POST['deletesite']);
 	if($delete) {
 		message('success','Votesite successfully deleted.');
 	} else {
@@ -115,7 +115,7 @@ if(is_array($votesiteList)) {
 		echo '<td>'.$thisVoteSite['votesite_link'].'</td>';
 		echo '<td>'.$thisVoteSite['votesite_reward'].' credit(s)</td>';
 		echo '<td>'.$thisVoteSite['votesite_time'].' hour(s)</td>';
-		echo '<td><a href="index.php?module=modules_manager&config=vote&deletesite='.$thisVoteSite['votesite_id'].'" class="btn btn-block"><i class="fa fa-remove"></i></a></td>';
+		echo '<td><form method="post" action="index.php?module=modules_manager&amp;config=vote"><button type="submit" name="deletesite" value="'.(int)$thisVoteSite['votesite_id'].'" class="btn btn-block" aria-label="Eliminar"><i class="fa fa-remove"></i></button></form></td>';
 		echo '</tr>';
 	}
 	

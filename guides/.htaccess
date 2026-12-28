@@ -4,10 +4,30 @@
 Options -Indexes
 
 # Allow access to image files
-<FilesMatch "\.(png|jpg|jpeg|gif|svg|ico|webp|bmp)$">
+<IfModule mod_authz_core.c>
+<FilesMatch "(?i)\.(?:png|jpg|jpeg|gif|svg|ico|webp|bmp)$">
+    Require all granted
+</FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+<FilesMatch "(?i)\.(?:png|jpg|jpeg|gif|svg|ico|webp|bmp)$">
     Order Allow,Deny
     Allow from all
 </FilesMatch>
+</IfModule>
+
+# Keep guide data and concurrent-write files private.
+<IfModule mod_authz_core.c>
+<FilesMatch "(?i)\.(?:json(?:\.tmp(?:\..*)?)?|lock|tmp(?:\..*)?)$">
+    Require all denied
+</FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+<FilesMatch "(?i)\.(?:json(?:\.tmp(?:\..*)?)?|lock|tmp(?:\..*)?)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+</IfModule>
 
 # Set proper MIME types
 <IfModule mod_mime.c>
