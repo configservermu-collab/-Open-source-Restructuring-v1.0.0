@@ -30,8 +30,8 @@ if(isset($_POST['submit_block'], $_POST['ip_address'])) {
 	}
 }
 
-if(isset($_GET['unblock'])) {
-	if($common->unblockIpAddress($_REQUEST['unblock'])) {
+if(isset($_POST['unblock']) && is_string($_POST['unblock']) && Validator::UnsignedNumber($_POST['unblock'])) {
+	if($common->unblockIpAddress($_POST['unblock'])) {
 		message('success','IP address unblocked.');
 	} else {
 		message('error','Error unblocking IP.');
@@ -57,7 +57,7 @@ if(is_array($blockedIPs)) {
 				echo '<td>'.$thisIP['block_ip'].'</td>';
 				echo '<td><a href="'.admincp_base("accountinfo&id=".$common->retrieveUserID($thisIP['block_by'])).'">'.$thisIP['block_by'].'</a></td>';
 				echo '<td>'.date("m/d/Y H:i", $thisIP['block_date']).'</td>';
-				echo '<td style="text-align:right;"><a href="'.admincp_base($_REQUEST['module']."&unblock=".$thisIP['id']).'" class="btn btn-xs btn-danger">Lift Block</a></td>';
+				echo '<td style="text-align:right;"><form method="post" action="'.htmlspecialchars(admincp_base('blockedips'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="unblock" value="'.(int)$thisIP['id'].'"><button type="submit" class="btn btn-xs btn-danger">Lift Block</button></form></td>';
 			echo '</tr>';
 		}
 		echo '</tbody>';

@@ -18,7 +18,7 @@ class Connection {
 	public static function Database($database='') {
 		switch($database) {
 			case 'MuOnline':
-				$db = new dB(self::_config('SQL_DB_HOST'), self::_config('SQL_DB_PORT'), self::_config('SQL_DB_NAME'), self::_config('SQL_DB_USER'), self::_config('SQL_DB_PASS'), self::_config('SQL_PDO_DRIVER'));
+				$db = new dB(self::_config('SQL_DB_HOST'), self::_config('SQL_DB_PORT'), self::_config('SQL_DB_NAME'), self::_config('SQL_DB_USER'), self::_config('SQL_DB_PASS'), self::_config('SQL_PDO_DRIVER'), webengineIsWindowsIntegratedAuthEnabled());
 				if($db->dead) {
 					if(self::_config('error_reporting')) {
 						throw new Exception($db->error);
@@ -29,7 +29,7 @@ class Connection {
 				break;
 			case 'Me_MuOnline':
 				if(!self::_config('SQL_USE_2_DB')) return self::Database('MuOnline');
-				$db = new dB(self::_config('SQL_DB_HOST'), self::_config('SQL_DB_PORT'), self::_config('SQL_DB_2_NAME'), self::_config('SQL_DB_USER'), self::_config('SQL_DB_PASS'), self::_config('SQL_PDO_DRIVER'));
+				$db = new dB(self::_config('SQL_DB_HOST'), self::_config('SQL_DB_PORT'), self::_config('SQL_DB_2_NAME'), self::_config('SQL_DB_USER'), self::_config('SQL_DB_PASS'), self::_config('SQL_PDO_DRIVER'), webengineIsWindowsIntegratedAuthEnabled());
 				if($db->dead) {
 					if(self::_config('error_reporting')) {
 						throw new Exception($db->error);

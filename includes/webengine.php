@@ -13,11 +13,9 @@
  * http://opensource.org/licenses/MIT
  */
 
-session_name('WebEngine126'); # session name (change to your server name and uncomment)
-//session_set_cookie_params(0, '/', 'muonline.com'); # same session with and without www protocol (edit with your domain and uncomment)
+require_once(__DIR__ . '/session.php');
 if(access != 'cron') {
 	@ob_start();
-	session_start();
 }
 
 # Version
@@ -26,22 +24,54 @@ define('__WEBENGINE_VERSION__', '1.2.6');
 # Set Encoding
 @ini_set('default_charset', 'utf-8');
 
-# CloudFlare IP Workaround
-if(isset($_SERVER["HTTP_CF_CONNECTING_IP"])) {
-  $_SERVER['REMOTE_ADDR'] = $_SERVER["HTTP_CF_CONNECTING_IP"];
-}
-
-# CloudFlare HTTPS Workaround
-if(!empty($_SERVER['HTTP_X_FORWARDED_PROTO'])){
-	$_SERVER['HTTPS'] = $_SERVER['HTTP_X_FORWARDED_PROTO'] == 'https' ? 'on' : 'off';
-}
+# Forwarded headers are accepted only from peers explicitly trusted by the operator.
+$proxyPeer = isset($_SERVER['REMOTE_ADDR']) && is_string($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
+if(!defined('WEBENGINE_CONNECTION_PEER')) define('WEBENGINE_CONNECTION_PEER', $proxyPeer);
+$forwardedClientIp = isset($_SERVER['HTTP_CF_CONNECTING_IP']) && is_string($_SERVER['HTTP_CF_CONNECTING_IP']) ? trim($_SERVER['HTTP_CF_CONNECTING_IP']) : '';
+$trustedClientIp = WebEngineProxyTrust::getForwardedClientIp($proxyPeer, $forwardedClientIp);
+if($trustedClientIp !== false) $_SERVER['REMOTE_ADDR'] = $trustedClientIp;
+$forwardedProto = isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && is_string($_SERVER['HTTP_X_FORWARDED_PROTO']) ? $_SERVER['HTTP_X_FORWARDED_PROTO'] : '';
+$trustedProto = WebEngineProxyTrust::getForwardedProtocol($proxyPeer, $forwardedProto);
+if($trustedProto !== false) $_SERVER['HTTPS'] = $trustedProto === 'https' ? 'on' : 'off';
 
 # Global Paths
-define('HTTP_HOST', isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : 'CLI');
-define('SERVER_PROTOCOL', (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) == 'on' ) ? 'https://' : 'http://');
 define('__ROOT_DIR__', str_replace('\\','/',dirname(dirname(__FILE__))).'/'); // /home/user/public_html/
 define('__RELATIVE_ROOT__', (!empty($_SERVER['SCRIPT_NAME'])) ? str_ireplace(rtrim(str_replace('\\','/', realpath(str_replace($_SERVER['SCRIPT_NAME'], '', $_SERVER['SCRIPT_FILENAME']))), '/'), '', __ROOT_DIR__) : '/');// /
-define('__BASE_URL__', SERVER_PROTOCOL.HTTP_HOST.__RELATIVE_ROOT__); // http(s)://www.mysite.com/
+require_once(__DIR__ . '/classes/class.publicorigin.php');
+$webEngineConfigPath = WebEngineRuntimeConfig::selectedPath(__DIR__ . '/config', WEBENGINE_CONNECTION_PEER);
+$webEnginePublicOrigin = WebEnginePublicOrigin::fromConfigFile($webEngineConfigPath);
+if($webEnginePublicOrigin !== false) {
+	$webEnginePublicOriginParts = parse_url($webEnginePublicOrigin);
+	define('HTTP_HOST', $webEnginePublicOriginParts['host'] . (isset($webEnginePublicOriginParts['port']) ? ':' . $webEnginePublicOriginParts['port'] : ''));
+	define('SERVER_PROTOCOL', $webEnginePublicOriginParts['scheme'] . '://');
+	define('__BASE_URL__', WebEnginePublicOrigin::configuredBaseUrl($webEnginePublicOrigin, __RELATIVE_ROOT__));
+} else {
+	define('HTTP_HOST', '');
+	define('SERVER_PROTOCOL', '');
+	define('__BASE_URL__', __RELATIVE_ROOT__);
+}
+
+if(access != 'cron') {
+	if(PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg' && WebEnginePublicOrigin::requiresHttps($webEnginePublicOrigin, $_SERVER)) {
+		$requestMethod = isset($_SERVER['REQUEST_METHOD']) && is_string($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) : '';
+		header('Cache-Control: no-store');
+		header('Referrer-Policy: no-referrer');
+		if($requestMethod === 'GET' || $requestMethod === 'HEAD') {
+			$requestUri = isset($_SERVER['REQUEST_URI']) && is_string($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '';
+			$httpsUrl = WebEnginePublicOrigin::httpsRequestUrl($webEnginePublicOrigin, $requestUri);
+			if($httpsUrl !== false) {
+				header('Location: ' . $httpsUrl, true, 302);
+				http_response_code(302);
+				exit;
+			}
+			http_response_code(400);
+		} else {
+			http_response_code(403);
+		}
+		exit;
+	}
+	webengineStartSession();
+}
 
 # Private Paths
 define('__PATH_INCLUDES__', __ROOT_DIR__.'includes/');
@@ -96,6 +126,10 @@ if(!@include_once(__PATH_CLASSES__ . 'class.common.php')) throw new Exception('C
 if(!@include_once(__PATH_CLASSES__ . 'class.handler.php')) throw new Exception('Could not load class (handler).');
 if(!@include_once(__PATH_CLASSES__ . 'class.validator.php')) throw new Exception('Could not load class (validator).');
 if(!@include_once(__PATH_CLASSES__ . 'class.login.php')) throw new Exception('Could not load class (login).');
+if(!@include_once(__PATH_CLASSES__ . 'class.admincpauth.php')) throw new Exception('Could not load class (AdminCP authentication).');
+if(!@include_once(__PATH_CLASSES__ . 'class.mercadopagosecrets.php')) throw new Exception('Could not load class (Mercado Pago secrets).');
+if(!@include_once(__PATH_CLASSES__ . 'class.registersecrets.php')) throw new Exception('Could not load class (registration secrets).');
+if(!@include_once(__PATH_CLASSES__ . 'class.passwordrecovery.php')) throw new Exception('Could not load class (password recovery).');
 if(!@include_once(__PATH_CLASSES__ . 'class.vote.php')) throw new Exception('Could not load class (vote).');
 if(!@include_once(__PATH_CLASSES__ . 'class.character.php')) throw new Exception('Could not load class (character).');
 if(!@include_once(__PATH_CLASSES__ . 'phpmailer/autoload.php')) throw new Exception('Could not load class (phpmailer).');
@@ -137,6 +171,7 @@ if(!array_key_exists(strtolower($config['server_files']), $webengine['file_compa
 # Configurations Check
 $checkConfigs = true;
 if($checkConfigs) {
+	$windowsIntegratedAuth = webengineIsWindowsIntegratedAuthEnabled($config);
 	
 	# default template
 	if(!file_exists(__PATH_TEMPLATES__ . $config['website_template'])) throw new Exception('The default template doesn\'t exist.');
@@ -144,9 +179,11 @@ if($checkConfigs) {
 	# required configs
 	if(!check_value($config['SQL_DB_HOST'])) throw new Exception('The database host configuration is required to connect to your database.');
 	if(!check_value($config['SQL_DB_NAME'])) throw new Exception('The database name configuration is required to connect to your database.');
-	if(!check_value($config['SQL_DB_USER'])) throw new Exception('The database user configuration is required to connect to your database.');
-	if(!check_value($config['SQL_DB_PASS'])) throw new Exception('The database password configuration is required to connect to your database.');
-	if(!check_value($config['SQL_DB_PORT'])) throw new Exception('The database port configuration is required to connect to your database.');
+	if(!$windowsIntegratedAuth && !check_value($config['SQL_DB_USER'])) throw new Exception('The database user configuration is required to connect to your database.');
+	if(!$windowsIntegratedAuth && !check_value($config['SQL_DB_PASS'])) throw new Exception('The database password configuration is required to connect to your database.');
+	if(!$windowsIntegratedAuth || !webengineSqlServerUsesLocalNamedPipe($config['SQL_DB_HOST'], $config['SQL_DB_PORT'])) {
+		if(!check_value($config['SQL_DB_PORT'])) throw new Exception('The database port configuration is required to connect to your database.');
+	}
 	if($config['SQL_USE_2_DB']) if(!check_value($config['SQL_DB_2_NAME'])) throw new Exception('The additional database name configuration is required to connect to your database.');
 	if(!check_value($config['SQL_PDO_DRIVER'])) throw new Exception('The PDO driver configuration is required to connect to your database.');
 }
@@ -186,18 +223,21 @@ if($config['plugins_system_enable']) {
 	$pluginsCache = loadCache('plugins.cache');
 	if(is_array($pluginsCache)) {
 		foreach($pluginsCache as $pluginData) {
-			if(!is_array($pluginData['files'])) continue;
+			if(!is_array($pluginData) || !isset($pluginData['status'], $pluginData['folder'], $pluginData['files'])
+				|| (int)$pluginData['status'] !== 1 || !is_string($pluginData['folder']) || !is_array($pluginData['files'])) continue;
 			foreach($pluginData['files'] as $pluginFile) {
-				if(!@include_once(__PATH_PLUGINS__.$pluginData['folder'].'/'.$pluginFile)) throw new Exception('Could not load plugin file ('.$pluginData['folder'].'/'.$pluginFile.').');
+				$pluginFilePath = webenginePluginFilePath($pluginData['folder'], $pluginFile);
+				if($pluginFilePath === false) continue;
+				if(!@include_once($pluginFilePath)) throw new Exception('Could not load plugin file.');
 			}
 		}
 	} else {
 		$bundledPluginDirectories = is_dir(__PATH_PLUGINS__) ? scandir(__PATH_PLUGINS__) : array();
 		foreach($bundledPluginDirectories as $pluginFolder) {
 			if($pluginFolder === '.' || $pluginFolder === '..') continue;
-			$pluginLoader = __PATH_PLUGINS__.$pluginFolder.'/loader.php';
-			if(!is_file($pluginLoader)) continue;
-			if(!@include_once($pluginLoader)) throw new Exception('Could not load bundled plugin ('.$pluginFolder.').');
+			$pluginLoader = webenginePluginFilePath($pluginFolder, 'loader.php');
+			if($pluginLoader === false) continue;
+			if(!@include_once($pluginLoader)) throw new Exception('Could not load bundled plugin.');
 		}
 	}
 }

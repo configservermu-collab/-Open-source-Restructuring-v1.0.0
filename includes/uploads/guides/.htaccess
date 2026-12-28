@@ -1,11 +1,10 @@
 Options -Indexes
 
-# permitir ver imágenes
-<FilesMatch "\.(jpe?g|png|gif|webp|svg)$">
-    Require all granted
-</FilesMatch>
-
-# bloquear ejecución de scripts
-<FilesMatch "\.(php|phar|pht|phtml)$">
+# Guide uploads are private; use api/guideimage.php for validated public delivery.
+<IfModule mod_authz_core.c>
     Require all denied
-</FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

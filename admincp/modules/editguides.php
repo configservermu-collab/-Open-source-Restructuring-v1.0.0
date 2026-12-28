@@ -3,9 +3,6 @@
  * WebEngine CMS - AdminCP Edit Guide (JSON-Based) + Portada & Miniatura
  */
 
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 
 $guideId   = isset($_GET['id']) && is_numeric($_GET['id']) ? intval($_GET['id']) : 0;
 $isNew     = ($guideId === 0);
@@ -50,6 +47,7 @@ $thumbPreview=$meta['thumb']?__BASE_URL__.$meta['thumb']:'';
     <div class="csmu-card-h">Formulario de Guía</div>
     <div class="csmu-card-b">
       <form role="form" method="post" id="editGuideForm" enctype="multipart/form-data" class="csmu-form">
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="guides_id" value="<?php echo (int)$guideId; ?>">
 
         <div class="form-group mb-3">

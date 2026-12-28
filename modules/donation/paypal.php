@@ -1,4 +1,5 @@
 <?php
+require_once __PATH_CLASSES__ . 'class.publiccontactlink.php';
 (!isLoggedIn()) ? redirect(1,'login') : null;
 
 // Load PayPal Settings
@@ -120,8 +121,12 @@ echo '<div class="page-title">'.lang('module_titles_txt_11',true).' &rarr; '.$pa
 
                 if(!empty($contact)) {
                     echo '<p>';
-                    $contactHref = filter_var($contact, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$contact : $contact;
-                    echo '<a href="'.htmlspecialchars($contactHref, ENT_QUOTES, 'UTF-8').'" target="_blank" style="display:inline-block; margin-top:10px; padding:8px 16px; background:#28a745; color:#fff; text-decoration:none; border-radius:4px;">Contactar ahora</a>';
+                    $contactHref = PublicContactLink::resolve($contact);
+                    if($contactHref !== false) {
+                        echo '<a href="'.htmlspecialchars($contactHref, ENT_QUOTES, 'UTF-8').'" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-top:10px; padding:8px 16px; background:#28a745; color:#fff; text-decoration:none; border-radius:4px;">Contactar ahora</a>';
+                    } else {
+                        echo '<span>'.htmlspecialchars((string)$contact, ENT_QUOTES, 'UTF-8').'</span>';
+                    }
                     echo '</p>';
                 }
 

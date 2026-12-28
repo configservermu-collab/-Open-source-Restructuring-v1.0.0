@@ -41,3 +41,7 @@ Si activas el cron, utiliza una clave larga y privada. No la escribas en una gu�
 3. Abre la página pública después de cada guardado.
 4. Revisa el log del servidor solo en tu entorno autorizado.
 5. No ejecutes cron, instaladores ni callbacks de pago como prueba manual en producción.
+
+## Si las redes no aparecen
+
+El footer del template `default` solo muestra las redes cuyo enlace no está vacío. Si guardaste un enlace y no ves el icono, realiza una recarga forzada del navegador y confirma que el template cargue Font Awesome para las clases `fab`. La CMS incluye esa hoja en `templates/default/index.php`.

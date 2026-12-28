@@ -9,7 +9,7 @@
 
 class Handler {
 
-	private $dB;
+	public $dB;
 	private $_disableWebEngineFooterVersion = false;
 	private $_disableWebEngineFooterCredits = false;
 
@@ -100,12 +100,13 @@ class Handler {
 			}
 			// ---- END FIX
 
-			if(!check_value($page)) { $page = 'news'; }
+			if(!check_value($page)) { $page = 'home'; }
 
 			if(!check_value($subpage)) {
-				if($this->moduleExists($page)) {
+				$modulePath = $this->moduleExists($page);
+				if($modulePath) {
 					@loadModuleConfigs($page);
-					include(__PATH_MODULES__ . $page . '.php');
+					include($modulePath);
 				} else {
 					$this->module404();
 				}
@@ -113,18 +114,20 @@ class Handler {
 				// HANDLE PAGE AS DIRECTORY (PATH)
 				switch($page) {
 					case 'news':
-						if($this->moduleExists($page)) {
+						$modulePath = $this->moduleExists($page);
+						if($modulePath) {
 							@loadModuleConfigs($page);
-							include(__PATH_MODULES__ . $page . '.php');
+							include($modulePath);
 						} else {
 							$this->module404();
 						}
 					break;
 
 					case 'guides':
-						if($this->moduleExists($page)) {
+						$modulePath = $this->moduleExists($page);
+						if($modulePath) {
 							@loadModuleConfigs($page);
-							include(__PATH_MODULES__ . $page . '.php');
+							include($modulePath);
 						} else {
 							$this->module404();
 						}
@@ -132,10 +135,11 @@ class Handler {
 
 					default:
 						$path = $page.'/'.$subpage;
-						if($this->moduleExists($path)) {
+						$modulePath = $this->moduleExists($path);
+						if($modulePath) {
 							$cnf = $page.'.'.$subpage;
 							@loadModuleConfigs($cnf);
-							include(__PATH_MODULES__ . $path . '.php');
+							include($modulePath);
 						} else {
 							$this->module404();
 						}
@@ -148,7 +152,19 @@ class Handler {
 	}
 
 	private function moduleExists($page) {
-		return file_exists(__PATH_MODULES__ . $page . '.php');
+		// Primero buscar en el template actual
+		$templateModulePath = __PATH_TEMPLATE_ROOT__ . 'inc/modules/' . $page . '.php';
+		if(file_exists($templateModulePath)) {
+			return $templateModulePath;
+		}
+
+		// Si no existe en el template, buscar en módulos generales
+		$generalModulePath = __PATH_MODULES__ . $page . '.php';
+		if(file_exists($generalModulePath)) {
+			return $generalModulePath;
+		}
+
+		return false;
 	}
 
 	private function usercpmoduleExists($page) {
@@ -183,8 +199,16 @@ class Handler {
 		$dB2 = Connection::Database('Me_MuOnline');
 		$common = new common();
 
-		$module = (check_value($module) ? $module : 'home');
+		if(!is_string($module)) $module = '';
+		$module = (check_value($module) ? trim($module) : 'home');
+		if(strlen($module) > 128 || preg_match('/\A[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\z/D', $module) !== 1) {
+			message('error','INVALID MODULE');
+			return;
+		}
 		if($this->admincpmoduleExists($module)) {
+			if(function_exists('webengineTrackRequest')) {
+				webengineTrackRequest('admincp_module_dispatch', array('module' => (string)$module));
+			}
 			include(__PATH_ADMINCP_MODULES__.$module.'.php');
 		} else {
 			message('error','INVALID MODULE');

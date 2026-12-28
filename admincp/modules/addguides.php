@@ -6,25 +6,33 @@
  * - Guarda la guía usando la clase Guides (sin romper compatibilidad)
  */
 
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 
 require_once(__DIR__ . '/../../includes/classes/class.guides.php');
 $Guides = new Guides();
 loadModuleConfigs('guides');
 
-$uploadDir = realpath(__DIR__ . '/../../includes/uploads');
-if(!$uploadDir) {
-  @mkdir(__DIR__ . '/../../includes/uploads', 0775, true);
-  $uploadDir = realpath(__DIR__ . '/../../includes/uploads');
+function _guides_upload_image($field,$prefix){
+  if(!isset($_FILES[$field])) return '';
+  if(!is_array($_FILES[$field]) || !isset($_FILES[$field]['error'])) throw new Exception('No se pudo recibir la imagen.');
+  if($_FILES[$field]['error']===UPLOAD_ERR_NO_FILE) return '';
+  if($_FILES[$field]['error']!==UPLOAD_ERR_OK || !isset($_FILES[$field]['tmp_name'],$_FILES[$field]['size']) || !is_string($_FILES[$field]['tmp_name'])) throw new Exception('No se pudo recibir la imagen.');
+  if((int)$_FILES[$field]['size']>8*1024*1024) throw new Exception('La imagen no puede superar los 8 MB.');
+  $imageInfo=@getimagesize($_FILES[$field]['tmp_name']);
+  if($imageInfo===false) throw new Exception('El archivo recibido no es una imagen válida.');
+  $extensions=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'];
+  if(!isset($extensions[$imageInfo['mime']])) throw new Exception('El formato de imagen no está permitido.');
+  $directory=__DIR__.'/../../includes/uploads/guides';
+  if(!is_dir($directory)&&!@mkdir($directory,0755,true)) throw new Exception('No se pudo crear la carpeta de imágenes.');
+  if(!is_writable($directory)) throw new Exception('La carpeta de imágenes no está disponible para escritura.');
+  $filename=$prefix.'_'.bin2hex(random_bytes(8)).'.'.$extensions[$imageInfo['mime']];
+  $destination=$directory.DIRECTORY_SEPARATOR.$filename;
+  if(!move_uploaded_file($_FILES[$field]['tmp_name'],$destination)) throw new Exception('No se pudo guardar la imagen.');
+  if(DIRECTORY_SEPARATOR!=='\\'&&(!function_exists('chmod')||!@chmod($destination,0644))){
+    @unlink($destination);
+    throw new Exception('No se pudieron aplicar permisos seguros a la imagen.');
+  }
+  return 'includes/uploads/guides/'.$filename;
 }
-$guidesDir = $uploadDir . '/guides';
-@mkdir($guidesDir, 0775, true);
-
-function _g($key,$default=''){ return isset($_POST[$key])?trim($_POST[$key]):$default; }
-function _extOk($f){ $e=strtolower(pathinfo($f,PATHINFO_EXTENSION)); return in_array($e,['jpg','jpeg','png','webp','gif']); }
-function _safeName($n){ return preg_replace('/[^a-zA-Z0-9_\-.]/','_',$n); }
 
 function _guides_create($Guides,$title,$content,$author='Administrator'){
   if(method_exists($Guides,'addGuides')) return $Guides->addGuides($title,$content,$author,0);
@@ -39,9 +47,7 @@ function _guides_create($Guides,$title,$content,$author='Administrator'){
   throw new Exception('No existe método para crear guías en la clase Guides.');
 }
 function _rebuild_guides_cache($Guides){
-  foreach(['cacheGuides','rebuildGuidesCache','buildGuidesCache','updateGuidesCache','updateGuidesCacheIndex','rebuildIndex','rebuildCache'] as $m){
-    if(method_exists($Guides,$m)){ try{$Guides->{$m}();}catch(Throwable $e){} }
-  }
+  if(method_exists($Guides,'cacheGuides')) $Guides->cacheGuides();
 }
 ?>
 
@@ -58,27 +64,18 @@ function _rebuild_guides_cache($Guides){
   }
 
   if(isset($_POST['guides_submit']) && $_POST['guides_submit']==='ok'){
+    $coverRel='';
+    $thumbRel='';
     try{
-      $title=_g('guides_title');
-      $content=_g('guides_content');
-      $author=_g('guides_author','Administrator');
-      if(!check_value($title)||!check_value($content)) throw new Exception('Título y contenido son obligatorios.');
+      if(!isset($_POST['guides_title'],$_POST['guides_content'])||!is_string($_POST['guides_title'])||!is_string($_POST['guides_content'])) throw new Exception('Completa el título y el contenido de la guía.');
+      $title=trim($_POST['guides_title']);
+      $content=$_POST['guides_content'];
+      $author=isset($_POST['guides_author'])&&is_string($_POST['guides_author'])?trim($_POST['guides_author']):'Administrator';
+      if($title===''||strlen($title)>255||preg_match('//u',$title)!==1||trim($content)===''||strlen($content)>200000||preg_match('//u',$content)!==1) throw new Exception('Los datos de la guía no son válidos.');
+      if($author===''||strlen($author)>120||preg_match('//u',$author)!==1) throw new Exception('El autor de la guía no es válido.');
 
-      $coverRel=''; $thumbRel='';
-      if(isset($_FILES['guide_cover']) && is_uploaded_file($_FILES['guide_cover']['tmp_name'])){
-        if(!_extOk($_FILES['guide_cover']['name'])) throw new Exception('Portada: formato inválido.');
-        $fn=date('Ymd_His').'_cover_'._safeName($_FILES['guide_cover']['name']);
-        $dest=$guidesDir.'/'.$fn;
-        if(!move_uploaded_file($_FILES['guide_cover']['tmp_name'],$dest)) throw new Exception('No se pudo subir la portada.');
-        $coverRel='includes/uploads/guides/'.$fn;
-      }
-      if(isset($_FILES['guide_thumb']) && is_uploaded_file($_FILES['guide_thumb']['tmp_name'])){
-        if(!_extOk($_FILES['guide_thumb']['name'])) throw new Exception('Miniatura: formato inválido.');
-        $fn=date('Ymd_His').'_thumb_'._safeName($_FILES['guide_thumb']['name']);
-        $dest=$guidesDir.'/'.$fn;
-        if(!move_uploaded_file($_FILES['guide_thumb']['tmp_name'],$dest)) throw new Exception('No se pudo subir la miniatura.');
-        $thumbRel='includes/uploads/guides/'.$fn;
-      }
+      $coverRel=_guides_upload_image('guide_cover','cover');
+      $thumbRel=_guides_upload_image('guide_thumb','thumb');
 
       $meta='<!--GUIDE_META';
       if($coverRel) $meta.=' cover="'.htmlspecialchars($coverRel,ENT_QUOTES,'UTF-8').'"';
@@ -90,11 +87,16 @@ function _rebuild_guides_cache($Guides){
         $content=$meta."\n".$content;
       }
 
-      _guides_create($Guides,$title,$content,$author);
+      if(!_guides_create($Guides,$title,$content,$author)) throw new Exception('No se pudo guardar la guía.');
       _rebuild_guides_cache($Guides);
       message('success','Guía publicada correctamente.');
       redirect(1,'admincp/?module=manageguides');
-    }catch(Throwable $e){ message('error','Error al guardar: '.$e->getMessage()); }
+    }catch(Throwable $e){
+      foreach(array($coverRel,$thumbRel) as $uploadedImage) {
+        if($uploadedImage !== '') @unlink(__DIR__ . '/../../' . $uploadedImage);
+      }
+      message('error','Error al guardar: '.$e->getMessage());
+    }
   }
   ?>
 

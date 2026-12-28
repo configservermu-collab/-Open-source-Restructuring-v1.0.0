@@ -17,12 +17,12 @@
 <?php
 	$database = (config('SQL_USE_2_DB',true) ? $dB2 : $dB);
 	
-	if(isset($_GET['liftban'])) {
+	if(isset($_POST['liftban']) && is_string($_POST['liftban'])) {
 		try {
-			if(!Validator::UnsignedNumber($_GET['liftban'])) throw new Exception("Invalid ban id.");
+			if(!Validator::UnsignedNumber($_POST['liftban'])) throw new Exception("Invalid ban id.");
 			
 			// Retrieve Ban Information
-			$banInfo = $database->query_fetch_single("SELECT * FROM ".WEBENGINE_BAN_LOG." WHERE id = ?", array($_GET['liftban']));
+			$banInfo = $database->query_fetch_single("SELECT * FROM ".WEBENGINE_BAN_LOG." WHERE id = ?", array($_POST['liftban']));
 			if(!is_array($banInfo)) throw new Exception("Ban ID does not exist.");
 			
 			// Check account status
@@ -78,7 +78,7 @@
 									echo '<td>'.date("Y-m-d H:i", $temporalBan['ban_date']).'</td>';
 									echo '<td>'.$temporalBan['ban_days'].'</td>';
 									echo '<td>'.$temporalBan['ban_reason'].'</td>';
-									echo '<td style="text-align:right;"><a href="index.php?module='.$_REQUEST['module'].'&liftban='.$temporalBan['id'].'" class="btn btn-danger btn-xs">Lift Ban</a></td>';
+									echo '<td style="text-align:right;"><form method="post" action="'.htmlspecialchars(admincp_base('latestbans'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="liftban" value="'.(int)$temporalBan['id'].'"><button type="submit" class="btn btn-danger btn-xs">Lift Ban</button></form></td>';
 								echo '</tr>';
 							}
 						echo '</tbody>';
@@ -109,7 +109,7 @@
 									echo '<td>'.$permanentBan['banned_by'].'</td>';
 									echo '<td>'.date("Y-m-d H:i", $permanentBan['ban_date']).'</td>';
 									echo '<td>'.$permanentBan['ban_reason'].'</td>';
-									echo '<td style="text-align:right;"><a href="index.php?module='.$_REQUEST['module'].'&liftban='.$permanentBan['id'].'" class="btn btn-danger btn-xs">Lift Ban</a></td>';
+									echo '<td style="text-align:right;"><form method="post" action="'.htmlspecialchars(admincp_base('latestbans'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="liftban" value="'.(int)$permanentBan['id'].'"><button type="submit" class="btn btn-danger btn-xs">Lift Ban</button></form></td>';
 								echo '</tr>';
 							}
 						echo '</tbody>';

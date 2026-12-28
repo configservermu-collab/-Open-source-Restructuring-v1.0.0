@@ -19,11 +19,12 @@ try {
 	
 	$cacheManager = new CacheManager();
 	
-	if(isset($_GET['action'])) {
+	if(isset($_POST['action']) && is_string($_POST['action'])) {
 		try {
-			switch($_GET['action']) {
+			switch($_POST['action']) {
 				case 'clear':
-					$cacheManager->setFile($_GET['file']);
+					if(!isset($_POST['file']) || !is_string($_POST['file'])) throw new Exception('The cache file is not valid.');
+					$cacheManager->setFile($_POST['file']);
 					$cacheManager->clearCacheData();
 					redirect(3, admincp_base('cachemanager'));
 					break;
@@ -47,7 +48,7 @@ try {
 		}
 	}
 
-	echo '<p><a href="'.admincp_base('cachemanager&action=clearall').'" class="btn btn-danger" onclick="return confirm(\'Are you sure you want to clear all cache data?\');">Clear All Cache</a></p>';
+	echo '<form method="post" action="'.htmlspecialchars(admincp_base('cachemanager'), ENT_QUOTES, 'UTF-8').'" onsubmit="return confirm(\'Are you sure you want to clear all cache data?\');"><input type="hidden" name="action" value="clearall"><button type="submit" class="btn btn-danger">Clear All Cache</button></form><br>';
 
 	$cacheFileList = $cacheManager->getCacheFileListAndData();
 	if(!is_array($cacheFileList)) throw new Exception('No cache files found.');
@@ -69,7 +70,7 @@ try {
 				echo '<td>'.readableFileSize($row['size'], 2).'</td>';
 				echo '<td>'.$row['edit'].'</td>';
 				echo '<td>'.($row['write'] == 1 ? '<span class="label label-success">Yes</span>' : '<span class="label label-danger">Not Writable</span>').'</td>';
-				echo '<td><a href="'.admincp_base('cachemanager&action=clear&file=' . urlencode($row['file'])).'" class="btn btn-xs btn-danger">Clear Data</a></td>';
+				echo '<td><form method="post" action="'.htmlspecialchars(admincp_base('cachemanager'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="action" value="clear"><input type="hidden" name="file" value="'.htmlspecialchars((string)$row['file'], ENT_QUOTES, 'UTF-8').'"><button type="submit" class="btn btn-xs btn-danger">Clear Data</button></form></td>';
 			echo '</tr>';
 		}
 		echo '</tbody>';
@@ -103,7 +104,7 @@ try {
 					if($guildProfilesCacheCount > 0) {
 						echo '<tr>';
 							echo '<th></th>';
-							echo '<td><a href="'.admincp_base('cachemanager&action=deleteguildcache').'" class="btn btn-xs btn-danger">Delete Guild Profiles Cache</a></td>';
+							echo '<td><form method="post" action="'.htmlspecialchars(admincp_base('cachemanager'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="action" value="deleteguildcache"><button type="submit" class="btn btn-xs btn-danger">Delete Guild Profiles Cache</button></form></td>';
 						echo '</tr>';
 					}
 				echo '</tbody>';
@@ -136,7 +137,7 @@ try {
 					if($playerProfilesCacheCount > 0) {
 						echo '<tr>';
 							echo '<th></th>';
-							echo '<td><a href="'.admincp_base('cachemanager&action=deleteplayercache').'" class="btn btn-xs btn-danger">Delete Player Profiles Cache</a></td>';
+						echo '<td><form method="post" action="'.htmlspecialchars(admincp_base('cachemanager'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="action" value="deleteplayercache"><button type="submit" class="btn btn-xs btn-danger">Delete Player Profiles Cache</button></form></td>';
 						echo '</tr>';
 					}
 				echo '</tbody>';

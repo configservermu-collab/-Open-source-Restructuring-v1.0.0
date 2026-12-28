@@ -5,6 +5,7 @@
  */
 
 if(!class_exists('Guides')) include_once(__DIR__ . '/../../includes/classes/class.guides.php');
+if(!class_exists('GuideHtml')) include_once(__DIR__ . '/../../includes/classes/class.guidehtml.php');
 $Guides = new Guides();
 
 /* ========================= Helpers ========================= */
@@ -24,6 +25,12 @@ function g_url($path){
     if(preg_match('#^https?://#i', $path)) return $path;
     $base = rtrim(__BASE_URL__, '/');
     $p = ltrim($path, '/');
+    $privateUploadPrefix = 'includes/uploads/guides/';
+    if(strpos($p, $privateUploadPrefix) === 0) {
+        $filename = substr($p, strlen($privateUploadPrefix));
+        if(preg_match('/^[A-Za-z0-9_-]{1,128}\\.(?:jpg|jpeg|png|gif|webp)$/iD', $filename) !== 1) return '';
+        return rtrim(__PATH_API__, '/') . '/guideimage.php?file=' . rawurlencode($filename);
+    }
     return $base.'/'.$p;
 }
 function g_excerpt($html, $len=220){
@@ -65,7 +72,7 @@ try{
         $date    = date('d/m/Y', g_date($gdata));
         $raw     = g_str($gdata,'guides_content','');
         $meta    = g_parse_meta($raw);
-        $content = g_strip_meta($raw);
+        $content = GuideHtml::sanitize(g_strip_meta($raw));
 
         // cover: SOLO meta (si no hay, no se muestra portada)
         if(!empty($meta['cover'])){

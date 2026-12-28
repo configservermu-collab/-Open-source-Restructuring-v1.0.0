@@ -1,7 +1,7 @@
 <?php
 /**
  * WebEngine CMS
- * Adaptaci��n para Blood Castle Ranking
+ * Adaptación para Blood Castle Ranking
  */
 
 try {

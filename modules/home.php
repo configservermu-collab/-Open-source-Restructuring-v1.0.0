@@ -3,8 +3,8 @@
  * WebEngine CMS -
  * Modificado por ConfigServerMU.net
  * https://configservermu.net/
- * 
- * 
+ *
+ *
  * Basado en WebEngine CMS © Lautaro Angelico (https://webenginecms.org/)
  * Licencia original MIT: http://opensource.org/licenses/MIT
  */
@@ -26,9 +26,9 @@
 					$newsList = loadCache('news.cache');
 					if(is_array($newsList)) {
 						foreach($newsList as $key => $newsArticle) {
-							
+
 							if($key >= 7) break;
-							
+
 							$News->setId($newsArticle['news_id']);
 							$news_title = base64_decode($newsArticle['news_title']);
 
@@ -37,9 +37,9 @@
 									$news_title = base64_decode($newsArticle['translations'][$_SESSION['language_display']]);
 								}
 							}
-							
+
 							$news_url = __BASE_URL__.'news/'.$newsArticle['news_id'].'/';
-							
+
 							echo '<div class="row home-news-block-article">';
 								echo '<div class="col-xs-3">';
 									echo '<span class="home-news-block-article-type">'.lang('news_txt_6').'</span>';
@@ -51,7 +51,7 @@
 									echo '<span class="home-news-block-article-date">'.date("Y/m/d", $newsArticle['news_date']).'</span>';
 								echo '</div>';
 							echo '</div>';
-							
+
 						}
 					}
 				?>
@@ -67,6 +67,7 @@
 				echo '</div>';
 				echo '<div class="panel-body">';
 					echo '<form action="'.__BASE_URL__.'login" method="post">';
+						echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken('public_auth_csrf_token'), ENT_QUOTES, 'UTF-8').'">';
 						echo '<div class="form-group">';
 							echo '<input type="text" class="form-control" id="loginBox1" name="webengineLogin_user" required>';
 						echo '</div>';
@@ -77,12 +78,13 @@
 					echo '</form>';
 				echo '</div>';
 			echo '</div>';
-			
+
 			echo '<div class="sidebar-banner"><a href="'.__BASE_URL__.'register"><img src="'.__PATH_TEMPLATE_IMG__.'sidebar_banner_join.jpg"/></a></div>';
 		} else {
 			echo '<div class="panel panel-sidebar panel-usercp">';
 				echo '<div class="panel-heading">';
-					echo '<h3 class="panel-title">'.lang('usercp_menu_title').' <a href="'.__BASE_URL__.'logout" class="btn btn-primary btn-xs pull-right">'.lang('login_txt_6').'</a></h3>';
+					echo '<h3 class="panel-title">'.lang('usercp_menu_title').'</h3>';
+					echo '<form action="'.__BASE_URL__.'logout/" method="post" style="display:inline;"><input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8').'"><button type="submit" class="btn btn-primary btn-xs pull-right">'.lang('login_txt_6').'</button></form>';
 				echo '</div>';
 				echo '<div class="panel-body">';
 						templateBuildUsercp();

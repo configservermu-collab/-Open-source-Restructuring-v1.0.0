@@ -76,11 +76,13 @@ echo '</div>';
 
 echo '<hr>';
 
-if(isset($_GET['config']) && check_value($_GET['config'])) {
+if(isset($_GET['config']) && is_string($_GET['config']) && preg_match('/\A[a-z0-9_-]+\z/i', $_GET['config'])) {
 	$filePath = __PATH_ADMINCP_MODULES__.'mconfig/'.$_GET['config'].'.php';
-	if(file_exists($filePath)) {
+	if(is_file($filePath)) {
 		include($filePath);
 	} else {
 		message('error','Invalid module.');
 	}
+} elseif(isset($_GET['config'])) {
+	message('error','Invalid module.');
 }

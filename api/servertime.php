@@ -5,9 +5,7 @@
  * 
  * @version 1.0.9.9
  * @author Lautaro Angelico <https://lautaroangelico.com/>
- * @copyright (c) 2013-2026 Lautaro Angelico, All Rights Reserved
- * @modified-by ConfigServerMU <https://configservermu.net/>
- * @copyright (c) 2026 ConfigServerMU, All Rights Reserved
+ * @copyright (c) 2013-2018 Lautaro Angelico, All Rights Reserved
  * 
  * Licensed under the MIT license
  * https://opensource.org/licenses/MIT

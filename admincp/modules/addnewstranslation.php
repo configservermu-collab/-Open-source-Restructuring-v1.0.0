@@ -39,7 +39,7 @@ try {
 	}
 
 	// Cache news process
-	if(isset($_REQUEST['cache']) && $_REQUEST['cache'] == 1) {
+	if(isset($_POST['cache']) && $_POST['cache'] === '1') {
 		$cacheNews = $News->cacheNews();
 		if(!$cacheNews) throw new Exception('The news could not be cached.');
 		message('success','News successfully cached!');

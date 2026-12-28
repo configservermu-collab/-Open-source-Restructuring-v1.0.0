@@ -6,11 +6,11 @@ source, installer, templates, modules, and database scripts.
 
 ## Requirements
 
-- PHP 8.2 or newer
+- PHP 8.6.x (versión objetivo; la evidencia local documentada corresponde a PHP 8.6.1). La afirmación previa de PHP 8.2+ no se ha revalidado en esta rama; confirma el SAPI web y el driver SQL Server con el proveedor.
 - A web server with URL rewriting support
 - SQL Server with the PHP PDO SQL Server drivers
 - The PHP extensions checked by the installer, including OpenSSL, cURL, GD,
-  XML, JSON, PDO, and the SQL Server drivers required by your environment
+  XML, SimpleXML, DOM, mbstring, iconv, JSON, PDO, and the SQL Server drivers required by your environment
 
 The installer reports the available extensions and the PHP version before
 continuing. Review its checks and your web server configuration before
@@ -18,27 +18,31 @@ deploying.
 
 ## Getting started
 
-1. Download or clone this repository into the document root of a local web
-   server.
-2. Create a database and load the schema files from `install/sql/` that match
-   the features you intend to use.
-3. Configure the application using your local deployment settings. Do not
-   place credentials in the repository.
-4. Open the installer through your local web server and follow its steps.
-5. Restrict or remove installer access after setup, and keep configuration
-   files and database backups outside publicly served directories.
+1. Upload and extract a reviewed distribution ZIP with the cPanel File Manager.
+   A stable release ZIP is not available from this development branch yet.
+2. Ask the hosting provider to enable PHP 8.6.x, the required extensions and a
+   compatible SQL Server PDO driver for the web SAPI.
+3. Open `/install/install.php` over HTTPS and complete the database, schema and
+   administrator setup in the browser. The installer creates the required CMS
+   tables; do not load deployment credentials into the repository.
+4. Configure payment providers and Cron from the AdminCP, then restrict or
+   remove installer access according to the hosting provider's policy.
 
 The installer generates a random cron API key and protects its state-changing
 steps with session-bound CSRF tokens. Keep that key in a protected scheduler
 configuration; do not publish it in URLs, logs, screenshots, or documentation.
+When `website_origin` is HTTPS, the CMS redirects HTTP GET/HEAD requests to
+that canonical origin and rejects other HTTP methods before starting a session.
+HTTP origins are limited to loopback for local development.
 
-This project does not include production credentials, private deployment
-paths, or payment-provider secrets. Payment and other external integrations
-must be configured independently and securely.
+Payment and other external integrations must be configured independently and
+securely. The working tree excludes the runtime configuration from Git, but
+the public repository history contains previously exposed credentials. Treat
+them as compromised: the owner must revoke and rotate them, then review history
+cleanup before publication. Configuration templates and release gates also
+require owner review. No secret values are reproduced here; see `SECURITY.md`.
 
-Payment debug logs, when enabled by the integration code, are written to the
-system temporary directory rather than the public `api/` tree. Review the
-server's filesystem and log-retention policy before enabling diagnostics.
+Los callbacks de pago no escriben payloads ni errores del proveedor en logs de depuración. Mantén fuera de los logs públicos cualquier dato de transacción o credencial.
 
 ## Project layout
 
@@ -182,8 +186,9 @@ corresponden a Bruno Neira.
 
 - Se mantuvo la validación de la clave de la API de cron sin publicar ningún
   valor privado en el repositorio.
-- Se preservaron las configuraciones privadas, credenciales, cachés, logs y
-  datos de usuarios fuera de la documentación.
+- Las credenciales, configuraciones privadas, cachés, logs y datos de usuarios
+  no se reproducen en esta documentación. La configuración privada versionada
+  sigue siendo un bloqueo de publicación hasta su saneamiento autorizado.
 - Se mantuvo la arquitectura procedural existente, sin agregar frameworks ni
   dependencias innecesarias.
 - Se documentaron los límites de las validaciones para no confundir análisis
@@ -217,16 +222,32 @@ renderizarlas al publicar este README.
 
 ### Validación y límites
 
-Las comprobaciones realizadas son estáticas y no sustituyen una prueba de
-integración. Se verificaron la sintaxis PHP y los manifiestos JSON modificados,
-el formato del diff, el validador local del repositorio y el mapa AST local.
-No se ejecutaron la aplicación, el instalador, los cron, endpoints de API,
-callbacks de pagos ni conexiones a bases de datos reales.
+PHP 8.6.1 validó sintácticamente 487 archivos PHP enumerados desde el árbol
+oficial, sin errores. Pasaron 28 fixtures PHP con `error_reporting=-1` y
+`display_errors=1`, sin diagnósticos. La carrera SQL QA usó 16 workers sintéticos
+por proveedor y verificó un crédito por transacción en tablas temporales que se
+eliminaron al terminar. El handler del instalador también pasó casos sintéticos
+de conexión, CSRF y modo QA. El harness aprobó ZIP temporales, dependencias,
+migraciones y manifiestos SHA-256. Estas comprobaciones no sustituyen la instalación y actualización por
+navegador, la validación del SAPI cPanel ni las pruebas Sandbox completas de
+pagos. El QA local aún muestra la CMS como no instalada; no se ejecutaron cron
+ni callbacks contra proveedores, y no se acreditaron saldos reales.
 
 Este aporte no incluye credenciales, claves de API, datos de usuarios,
 configuraciones privadas ni secretos de despliegue. Antes de publicar o fusionar
 cambios, se debe revisar el entorno de destino, actualizar las cachés mediante
 el cron autorizado y comprobar los rankings en una base de pruebas.
+
+## Distribución y pruebas
+
+La guía de instalación y actualización está en
+[`docs/INSTALACION_CPANEL.md`](docs/INSTALACION_CPANEL.md) y
+[`docs/ACTUALIZACION_CPANEL.md`](docs/ACTUALIZACION_CPANEL.md). Consulta
+[`docs/COMPATIBILIDAD_PHP.md`](docs/COMPATIBILIDAD_PHP.md),
+[`docs/INFORME_PRUEBAS.md`](docs/INFORME_PRUEBAS.md) y
+[`docs/ROLLBACK_CPANEL.md`](docs/ROLLBACK_CPANEL.md) para evidencia y límites.
+La rama aún no tiene ZIP estable ni ha pasado las pruebas funcionales de cPanel,
+SQL Server y pagos.
 
 ## License
 

@@ -11,8 +11,8 @@
 	<rankings_enable_gr>0</rankings_enable_gr>
 	<rankings_enable_online>1</rankings_enable_online>
 	<rankings_enable_guilds>0</rankings_enable_guilds>
-	<rankings_enable_master>1</rankings_enable_master>
-	<rankings_enable_gens>1</rankings_enable_gens>
+	<rankings_enable_master>0</rankings_enable_master>
+	<rankings_enable_gens>0</rankings_enable_gens>
 	<rankings_excluded_characters/>
 	<combine_level_masterlevel>0</combine_level_masterlevel>
 	<show_country_flags>1</show_country_flags>
@@ -22,6 +22,13 @@
 	<guild_score_multiplier>0</guild_score_multiplier>
 	<rankings_excluded_guilds>1</rankings_excluded_guilds>
 	<rankings_class_filter>0</rankings_class_filter>
+	<rankings_class_filter_dw>1</rankings_class_filter_dw>
+	<rankings_class_filter_dk>1</rankings_class_filter_dk>
+	<rankings_class_filter_elf>1</rankings_class_filter_elf>
+	<rankings_class_filter_mg>1</rankings_class_filter_mg>
+	<rankings_class_filter_dl>1</rankings_class_filter_dl>
+	<rankings_class_filter_sum>1</rankings_class_filter_sum>
+	<rankings_class_filter_rf>1</rankings_class_filter_rf>
 	<rankings_enable_general>1</rankings_enable_general>
 	<show_general_gens>0</show_general_gens>
 	<show_general_resets>1</show_general_resets>
@@ -32,7 +39,7 @@
 	<rankings_enable_chaoscastle>1</rankings_enable_chaoscastle>
 	<rankings_enable_devilsquare>1</rankings_enable_devilsquare>
 	<rankings_enable_duelos>1</rankings_enable_duelos>
-	<rankings_enable_it>1</rankings_enable_it>
+	<rankings_enable_it>0</rankings_enable_it>
 	<show_profile_level>1</show_profile_level>
 	<show_profile_master>0</show_profile_master>
 	<show_profile_resets>1</show_profile_resets>

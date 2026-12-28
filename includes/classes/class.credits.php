@@ -138,29 +138,90 @@ class CreditSystem {
 			if($this->_isOnline($config['config_user_col_id'])) throw new Exception(lang('error_14'));
 		}
 		
-		// check current credits
-		$currentCredits = $this->getCredits();
-		
-		// new credits
-		$newCredits = $input + $currentCredits;
+		// Ensure the account row exists, then increment in SQL to avoid losing concurrent credits.
+		$this->getCredits();
 		
 		// choose database
 		$database = ($config['config_database'] == "MuOnline" ? $this->muonline : $this->memuonline);
 		
 		// build query
 		$data = array(
-			'credits' => $newCredits,
+			'credits' => $input,
 			'identifier' => $this->_identifier
 		);
 		$variables = array('{TABLE}','{COLUMN}','{USER_COLUMN}');
 		$values = array($config['config_table'], $config['config_credits_col'], $config['config_user_col']);
-		$query = str_replace($variables, $values, "UPDATE {TABLE} SET {COLUMN} = :credits WHERE {USER_COLUMN} = :identifier");
+		$query = str_replace($variables, $values, "UPDATE {TABLE} SET {COLUMN} = {COLUMN} + :credits WHERE {USER_COLUMN} = :identifier; IF @@ROWCOUNT = 0 RAISERROR(N'Credit account row missing.', 16, 1);");
 		
 		// add credits
-		$addCredits = $database->query($query, $data);
+		try { $addCredits = $database->query($query, $data); } catch(Throwable $exception) { throw new Exception(lang('error_74')); }
 		if(!$addCredits) throw new Exception(lang('error_74'));
 		
 		$this->_addLog($config['config_title'], $input, "add");
+	}
+
+	/**
+	 * Acredita una donación una sola vez en la misma transacción que registra su referencia.
+	 * Devuelve credited, duplicate o false.
+	 */
+	public function addCreditsOnce($input, $provider, $transactionId) {
+		if(!Validator::UnsignedNumber($input) || (int)$input <= 0) return false;
+		if(!in_array($provider, array('mercadopago', 'paypal'), true)) return false;
+		if(!is_string($transactionId) || !preg_match('/^[A-Za-z0-9._-]{1,100}$/D', $transactionId)) return false;
+		if(!$this->_configId || !$this->_identifier) return false;
+		$accountIdentifier = is_int($this->_identifier) ? (string)$this->_identifier : $this->_identifier;
+		if(!is_string($accountIdentifier) || strlen($accountIdentifier) > 255) return false;
+		$config = $this->showConfigs(true);
+		if(!is_array($config) || !isset($config['config_database'], $config['config_table'], $config['config_credits_col'], $config['config_user_col'])) return false;
+		if(!in_array($config['config_database'], array('MuOnline', 'Me_MuOnline'), true)) return false;
+		foreach(array('config_table', 'config_credits_col', 'config_user_col') as $key) {
+			if(!is_string($config[$key]) || !preg_match('/^[A-Za-z0-9_]{1,128}$/D', $config[$key])) return false;
+		}
+		if(!empty($config['config_checkonline']) && $this->_isOnline($config['config_user_col_id'])) return false;
+
+		$database = $config['config_database'] === 'MuOnline' ? $this->muonline : $this->memuonline;
+		if(!$database) return false;
+		try {
+			$this->getCredits(); // Asegura que la fila de saldo exista antes de comenzar la transacción.
+			if(!$database->beginTransaction()) return false;
+			if(!$database->query(
+				"INSERT INTO [dbo].[WEBENGINE_PAYMENT_CREDIT_LEDGER] (provider, transaction_id, config_id, account_identifier, credit_amount) VALUES (:provider, :transaction_id, :config_id, :account_identifier, :credit_amount)",
+				array('provider' => $provider, 'transaction_id' => $transactionId, 'config_id' => (int)$this->_configId, 'account_identifier' => $accountIdentifier, 'credit_amount' => (int)$input)
+			)) throw new RuntimeException('Could not insert donation credit ledger entry.');
+			$query = "UPDATE [".$config['config_table']."] SET [".$config['config_credits_col']."] = [".$config['config_credits_col']."] + :credits WHERE [".$config['config_user_col']."] = :identifier; IF @@ROWCOUNT = 0 RAISERROR(N'Credit account row missing.', 16, 1);";
+			if(!$database->query($query, array('credits' => (int)$input, 'identifier' => $accountIdentifier))) throw new RuntimeException('Could not update donation credit balance.');
+			if(!$database->commit()) throw new Exception('Could not commit donation credit transaction.');
+		} catch(PDOException $exception) {
+			if($database->inTransaction()) $database->rollBack();
+			$errorInfo = isset($exception->errorInfo) && is_array($exception->errorInfo) ? $exception->errorInfo : array();
+			$sqlServerCode = isset($errorInfo[1]) ? (int)$errorInfo[1] : 0;
+			// SQLSTATE 23000 incluye restricciones distintas a unicidad; solo se reconoce el duplicado por código nativo SQL Server.
+			if($sqlServerCode === 2601 || $sqlServerCode === 2627) {
+				try {
+					$existingLedger = $database->query_fetch_single(
+						"SELECT provider, transaction_id, config_id, account_identifier, credit_amount FROM [dbo].[WEBENGINE_PAYMENT_CREDIT_LEDGER] WHERE provider = ? AND transaction_id = ?",
+						array($provider, $transactionId)
+					);
+					if(is_array($existingLedger)
+						&& isset($existingLedger['provider'], $existingLedger['transaction_id'], $existingLedger['config_id'], $existingLedger['account_identifier'], $existingLedger['credit_amount'])
+						&& $existingLedger['provider'] === $provider
+						&& $existingLedger['transaction_id'] === $transactionId
+						&& (int)$existingLedger['config_id'] === (int)$this->_configId
+						&& $existingLedger['account_identifier'] === $accountIdentifier
+						&& (int)$existingLedger['credit_amount'] === (int)$input) {
+						return 'duplicate';
+					}
+				} catch(Throwable $lookupException) {}
+				return false;
+			}
+			return false;
+		} catch(Throwable $exception) {
+			if($database->inTransaction()) $database->rollBack();
+			return false;
+		}
+
+		try { $this->_addLog($config['config_title'], (int)$input, 'add'); } catch(Throwable $exception) {}
+		return 'credited';
 	}
 	
 	/**
@@ -191,14 +252,15 @@ class CreditSystem {
 		// build query
 		$data = array(
 			'credits' => $input,
+			'minimum_balance' => $input,
 			'identifier' => $this->_identifier
 		);
 		$variables = array('{TABLE}','{COLUMN}','{USER_COLUMN}');
 		$values = array($config['config_table'], $config['config_credits_col'], $config['config_user_col']);
-		$query = str_replace($variables, $values, "UPDATE {TABLE} SET {COLUMN} = {COLUMN} - :credits WHERE {USER_COLUMN} = :identifier");
+		$query = str_replace($variables, $values, "UPDATE {TABLE} SET {COLUMN} = {COLUMN} - :credits WHERE {USER_COLUMN} = :identifier AND {COLUMN} >= :minimum_balance; IF @@ROWCOUNT = 0 RAISERROR(N'Insufficient or missing credit account row.', 16, 1);");
 		
 		// add credits
-		$addCredits = $database->query($query, $data);
+		try { $addCredits = $database->query($query, $data); } catch(Throwable $exception) { throw new Exception(lang('error_76')); }
 		if(!$addCredits) throw new Exception(lang('error_76'));
 		
 		$this->_addLog($config['config_title'], $input, "subtract");
@@ -428,19 +490,23 @@ class CreditSystem {
 	public function buildSelectInput($name="creditsconfig", $default=1, $class="") {
 		$selectName = (Validator::Chars($name, array('a-z', 'A-Z', '0-9', '_')) ? $name : "creditsconfig");
 		$selectedOption = (Validator::UnsignedNumber($default) ? $default : 1);
+		$selectClass = is_string($class) ? htmlspecialchars($class, ENT_QUOTES, 'UTF-8') : '';
 		$configs = $this->showConfigs();
-		$return = ($class ? '<select name="'.$selectName.'" class="'.$class.'">' : '<select name="'.$selectName.'">');
+		$return = ($selectClass !== '' ? '<select name="'.$selectName.'" class="'.$selectClass.'">' : '<select name="'.$selectName.'">');
 		if(is_array($configs)) {
 			if($default == 0) {
-				$return .= '<option value="0" selected>none</option>';
+				$return .= '<option value="0" selected>Ninguno</option>';
 			} else {
-				$return .= '<option value="0">none</option>';
+				$return .= '<option value="0">Ninguno</option>';
 			}
 			foreach($configs as $config) {
-				if($selectedOption == $config['config_id']) {
-					$return .= '<option value="'.$config['config_id'].'" selected>'.$config['config_title'].'</option>';
+				if(!is_array($config) || !isset($config['config_id']) || !Validator::UnsignedNumber($config['config_id'])) continue;
+				$configId = (string)(int)$config['config_id'];
+				$configTitle = isset($config['config_title']) && is_string($config['config_title']) ? htmlspecialchars($config['config_title'], ENT_QUOTES, 'UTF-8') : '';
+				if((string)$selectedOption === $configId) {
+					$return .= '<option value="'.$configId.'" selected>'.$configTitle.'</option>';
 				} else {
-					$return .= '<option value="'.$config['config_id'].'">'.$config['config_title'].'</option>';
+					$return .= '<option value="'.$configId.'">'.$configTitle.'</option>';
 				}
 			}
 		} else {

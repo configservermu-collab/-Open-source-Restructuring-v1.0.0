@@ -17,15 +17,15 @@ define('access', 'install');
 
 
 
-if(!@include_once('loader.php')) die('Could not load WebEngine CMS Installer.');
+if(!@include_once('loader.php')) die('No se pudo cargar el instalador de WebEngine.');
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
 	<meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>WebEngine <?php echo INSTALLER_VERSION; ?> + ConfigServerMU.net</title>
+	<title>Open Source Restructuring v1.0.0 · WebEngine <?php echo INSTALLER_VERSION; ?> + ConfigServerMU.net</title>
 	<link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css" integrity="sha384-BVYiiSIFeK1dGmJRAkycuHAHRg32OmUcww7on3RYdg4Va+PmSTsz/K68vbdEjh4u" crossorigin="anonymous">
 	<style>
 	body {
@@ -301,8 +301,9 @@ if(!@include_once('loader.php')) die('Could not load WebEngine CMS Installer.');
 			<div class="row header">
 				<img class="header-logo ui-shared-element ui-magnify" src="https://i.imgur.com/2SRHsS1.png" alt="ConfigServerMU logo">
 				<div>
-					<h1>WebEngine <?php echo INSTALLER_VERSION; ?> <span class="brand-note">+ ConfigServerMU.net</span></h1>
-					<p class="header-subtitle">Panel de instalacion y configuracion del servidor</p>
+					<h1>Open Source Restructuring <span class="brand-note">v1.0.0</span></h1>
+					<p class="header-subtitle brand-note">WebEngine <?php echo INSTALLER_VERSION; ?> + ConfigServerMU.net</p>
+					<p class="header-subtitle">Panel de instalación y configuración del servidor</p>
 				</div>
 			</div>
 
@@ -317,8 +318,8 @@ if(!@include_once('loader.php')) die('Could not load WebEngine CMS Installer.');
 									if(!@include_once($fileName)) throw new Exception('Bad step file.');
 								}
 							}
-						} catch (Exception $ex) {
-							echo '<div class="alert alert-danger" role="alert">'.$ex->getMessage().'</div>';
+						} catch (Throwable $ex) {
+							echo '<div class="alert alert-danger" role="alert">'.htmlspecialchars($ex->getMessage(), ENT_QUOTES, 'UTF-8').'</div>';
 						}
 						?>
 					</div>
@@ -327,7 +328,7 @@ if(!@include_once('loader.php')) die('Could not load WebEngine CMS Installer.');
 					<aside class="installer-sidebar">
 						<div class="installer-sidebar__brand">
 							<h2>CONFIGSERVERMU</h2>
-							<p>Ofrecemos configuraciones personalizadas y optimizadas para servidores MU Online. Con 5 anos de experiencia, garantizamos un servicio estable, seguro y profesional.</p>
+							<p>Ofrecemos configuraciones personalizadas y optimizadas para servidores MU Online. Con 5 años de experiencia, garantizamos un servicio estable, seguro y profesional.</p>
 						</div>
 						<?php stepListSidebar(); ?>
 					</aside>
@@ -335,7 +336,7 @@ if(!@include_once('loader.php')) die('Could not load WebEngine CMS Installer.');
 			</div>
 
 			<footer class="footer">
-				<a href="https://configservermu.net/" target="_blank">&copy; WebEngine <?php echo INSTALLER_VERSION; ?> + ConfigServerMU.net</a>
+				<a href="https://configservermu.net/" target="_blank">&copy; Open Source Restructuring v1.0.0 · WebEngine <?php echo INSTALLER_VERSION; ?> + ConfigServerMU.net</a>
 			</footer>
 		</div>
 		</div>

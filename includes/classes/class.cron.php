@@ -56,6 +56,9 @@ class CronManager {
 	}
 	
 	public function setName($name) {
+		if(!is_string($name)) throw new Exception(lang('error_106'));
+		$name = trim($name);
+		if($name === '' || strlen($name) > 100 || preg_match('/[\x00-\x1F\x7F]/', $name)) throw new Exception(lang('error_106'));
 		$this->_name = $name;
 	}
 	
@@ -64,11 +67,12 @@ class CronManager {
 	}
 	
 	public function setFile($file) {
-		if(!$this->_cronFileExists($file)) throw new Exception(lang('error_50'));
+		if(!is_string($file) || !$this->_cronFileExists($file)) throw new Exception(lang('error_50'));
 		$this->_file = $file;
 	}
 	
 	public function setInterval($interval) {
+		if(!is_string($interval) || !ctype_digit($interval) || !array_key_exists((int)$interval, $this->_commonIntervals)) throw new Exception(lang('error_106'));
 		$this->_interval = $interval;
 	}
 	
@@ -101,8 +105,12 @@ class CronManager {
 	}
 	
 	public function getCronApiUrl($id=null) {
-		if(check_value($id)) return __PATH_API__ . $this->_api . '?key=' . config('cron_api_key',true) . '&id=' . $id;
-		return __PATH_API__ . $this->_api . '?key=' . config('cron_api_key',true);
+		if(check_value($id) && Validator::UnsignedNumber($id)) return __PATH_API__ . $this->_api . '?id=' . (int)$id;
+		return __PATH_API__ . $this->_api;
+	}
+
+	public function getCronApiToken() {
+		return (string)config('cron_api_key', true);
 	}
 	
 	public function addCron() {
@@ -147,14 +155,17 @@ class CronManager {
 	}
 	
 	public function listCronFiles($selected="") {
+		$return = array();
+		if(!is_dir(__PATH_CRON__) || !is_readable(__PATH_CRON__)) return '';
 		$dir = opendir(__PATH_CRON__);
+		if(!$dir) return '';
 		while(($file = readdir($dir)) !== false) {
-			if(filetype(__PATH_CRON__ . $file) == "file" && $file != ".htaccess" && $file != "cron.php") {
+			if($this->_cronFileExists($file) && $file != "cron.php") {
 				
 				if(check_value($selected) && $selected == $file) {
-					$return[] = "<option value=\"$file\" selected=\"selected\">$file</option>";
+					$return[] = '<option value="'.htmlspecialchars($file, ENT_QUOTES, 'UTF-8').'" selected="selected">'.htmlspecialchars($file, ENT_QUOTES, 'UTF-8').'</option>';
 				} else {
-					$return[] = "<option value=\"$file\">$file</option>";
+					$return[] = '<option value="'.htmlspecialchars($file, ENT_QUOTES, 'UTF-8').'">'.htmlspecialchars($file, ENT_QUOTES, 'UTF-8').'</option>';
 				}
 			}
 		}
@@ -163,8 +174,10 @@ class CronManager {
 	}
 	
 	protected function _cronFileExists($file) {
-		if(!file_exists(__PATH_CRON__ . $file)) return;
-		return true;
+		if(!is_string($file) || preg_match('/^[A-Za-z0-9._-]+\.php$/D', $file) !== 1) return false;
+		$cronDirectory = realpath(__PATH_CRON__);
+		$cronPath = realpath(__PATH_CRON__ . $file);
+		return $cronDirectory !== false && $cronPath !== false && is_file($cronPath) && dirname($cronPath) === $cronDirectory;
 	}
 	
 	protected function _setCronStatus($status=1) {

@@ -42,7 +42,7 @@ if(check_value($_POST['submit_changes'])) {
 	saveChanges();
 }
 
-if(check_value($_GET['checkusercplinks'])) {
+if(isset($_POST['checkusercplinks']) && $_POST['checkusercplinks'] === '1') {
 	try {
 		$ticketSystem = new ticketSystem();
 		$ticketSystem->checkPluginUsercpLinks();
@@ -94,4 +94,4 @@ gconfig('ticketsystem',false);
 
 <h2>UserCP Links</h2>
 <p>Click the button below to automatically add the plugin's links to the user control panel menu.</p>
-<a href="<?php echo admincp_base('ticketsystem&page=settings&checkusercplinks=1'); ?>" class="btn btn-primary">Add UserCP Links</a>
+<form method="post" action="<?php echo htmlspecialchars(admincp_base('ticketsystem&page=settings'), ENT_QUOTES, 'UTF-8'); ?>"><button type="submit" name="checkusercplinks" value="1" class="btn btn-primary">Add UserCP Links</button></form>

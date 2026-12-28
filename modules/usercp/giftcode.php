@@ -9,9 +9,6 @@
  */
 
 /* ─── DEBUG ───────────────────────────────────────────── */
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 
 /* ─── INCLUIR CLASE GIFTCODE ──────────────────────────── */
 /* Ajusta la ruta si tu árbol de carpetas difiere */
@@ -45,6 +42,7 @@ try {
     /* ─ Procesar formulario ─ */
     if(isset($_POST['submit']) && check_value($_POST['submit'])) {
         try {
+            if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) throw new Exception('La sesión del formulario venció. Recarga la página e inténtalo otra vez.');
             $GiftCode = new GiftCode();
             $GiftCode->Verificaciones(
                 $_SESSION['username'],
@@ -64,6 +62,7 @@ try {
 
     /* ─ Formulario ─ */
     echo '<form action="" method="post">';
+        echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8').'">';
         echo '<table class="table table-bordered">';
             echo '<thead class="thead-dark">';
                 echo '<tr>';

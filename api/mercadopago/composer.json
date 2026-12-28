@@ -1,5 +1,9 @@
 {
+    "name": "configservermu-collab/open-source-restructuring-mercadopago",
+    "description": "Integración Checkout Pro de Mercado Pago para Open Source Restructuring CMS",
+    "license": "MIT",
+    "type": "project",
     "require": {
-        "mercadopago/dx-php": "^2.2"
+        "mercadopago/dx-php": "^3.17"
     }
 }

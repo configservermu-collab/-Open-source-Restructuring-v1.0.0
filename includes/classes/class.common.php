@@ -5,9 +5,7 @@
  * 
  * @version 1.2.6
  * @author Lautaro Angelico <http://lautaroangelico.com/>
- * @copyright (c) 2013-2026 Lautaro Angelico, All Rights Reserved
- * @modified-by ConfigServerMU <https://configservermu.net/>
- * @copyright (c) 2026 ConfigServerMU, All Rights Reserved
+ * @copyright (c) 2013-2025 Lautaro Angelico, All Rights Reserved
  * 
  * Licensed under the MIT license
  * http://opensource.org/licenses/MIT
@@ -211,42 +209,130 @@ class common {
 	}
 
 	public function blockAccount($userid) {
-		if(!check_value($userid)) return;
-		if(!Validator::UnsignedNumber($userid)) return;
-		$result = $this->memuonline->query("UPDATE "._TBL_MI_." SET "._CLMN_BLOCCODE_." = ? WHERE "._CLMN_MEMBID_." = ?", array(1, $userid));
-		if($result) return true;
-		return;
+		if(!check_value($userid) || !Validator::UnsignedNumber($userid)) return false;
+		try {
+			$result = $this->memuonline->query("UPDATE "._TBL_MI_." SET "._CLMN_BLOCCODE_." = ? WHERE "._CLMN_MEMBID_." = ?; IF @@ROWCOUNT = 0 RAISERROR(N'Account row missing.', 16, 1);", array(1, $userid));
+			return $result === true;
+		} catch(Throwable $exception) {
+			return false;
+		}
 	}
 
 	public function paypal_transaction($transaction_id,$user_id,$payment_amount,$paypal_email,$order_id) {
-		if(!check_value($transaction_id)) return;
-		if(!check_value($user_id)) return;
-		if(!check_value($payment_amount)) return;
-		if(!check_value($paypal_email)) return;
-		if(!check_value($order_id)) return;
-		if(!Validator::UnsignedNumber($user_id)) return;
-		
-		$data = array(
-			$transaction_id,
-			$user_id,
-			$payment_amount,
-			$paypal_email,
-			time(),
-			1,
-			$order_id
-		);
-		
-		$query = "INSERT INTO ".WEBENGINE_PAYPAL_TRANSACTIONS." (transaction_id, user_id, payment_amount, paypal_email, transaction_date, transaction_status, order_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
-		$result = $this->memuonline->query($query, $data);
-		if($result) return true;
-		return;
+		$claim = $this->paypal_transaction_claim($transaction_id,$user_id,$payment_amount,$paypal_email,$order_id);
+		if($claim === 'completed') return true;
+		if($claim !== true && $claim !== 'retry') return false;
+		return $this->paypal_transaction_mark_completed($transaction_id);
 	}
 
-	public function paypal_transaction_reversed_updatestatus($order_id) {
-		if(check_value($order_id)) return;
-		$result = $this->memuonline->query("UPDATE ".WEBENGINE_PAYPAL_TRANSACTIONS." SET transaction_status = ? WHERE order_id = ?", array(0, $order_id));
-		if($result) return true;
-		return;
+	public function paypal_transaction_claim($transaction_id,$user_id,$payment_amount,$paypal_email,$order_id) {
+		if(!is_string($transaction_id) || !preg_match('/^[A-Za-z0-9._-]{1,50}$/D', $transaction_id)) return false;
+		if(!Validator::UnsignedNumber($user_id)) return false;
+		if(!is_numeric($payment_amount) || !is_finite((float)$payment_amount) || (float)$payment_amount <= 0) return false;
+		if(!is_string($paypal_email) || trim($paypal_email) === '' || strlen($paypal_email) > 200 || preg_match('/[\x00-\x1F\x7F]/', $paypal_email)) return false;
+		if(!is_string($order_id) || $order_id === '' || strlen($order_id) > 50) return false;
+		$paymentCents = (int)round((float)$payment_amount * 100);
+		if($paymentCents <= 0) return false;
+
+		$existing = false;
+		try {
+			$existing = $this->memuonline->query_fetch_single(
+				"SELECT user_id, payment_amount, paypal_email, order_id, transaction_status FROM ".WEBENGINE_PAYPAL_TRANSACTIONS." WHERE transaction_id = ?",
+				array($transaction_id)
+			);
+		} catch(Throwable $exception) {
+			return false;
+		}
+		if($existing === false) return false;
+		if(is_array($existing)) {
+			// 0 = reversed, 1 = completed/legacy, 2 = claimed and awaiting ledger completion.
+			$matches = isset($existing['user_id'], $existing['payment_amount'], $existing['paypal_email'], $existing['order_id'], $existing['transaction_status'])
+				&& Validator::UnsignedNumber($existing['user_id']) && (int)$existing['user_id'] === (int)$user_id
+				&& is_numeric($existing['payment_amount']) && (int)round((float)$existing['payment_amount'] * 100) === $paymentCents
+				&& is_string($existing['paypal_email']) && strcasecmp($existing['paypal_email'], $paypal_email) === 0
+				&& is_string($existing['order_id']) && $existing['order_id'] === $order_id;
+			if(!$matches) return false;
+			$status = (int)$existing['transaction_status'];
+			if($status === 1) return 'completed';
+			if($status === 2) return 'retry';
+			if($status === 0) return 'reversed';
+			return false;
+		}
+		if($existing !== null) return false;
+
+		$data = array($transaction_id, (int)$user_id, number_format((float)$payment_amount, 2, '.', ''), $paypal_email, time(), 2, $order_id);
+		$query = "INSERT INTO ".WEBENGINE_PAYPAL_TRANSACTIONS." (transaction_id, user_id, payment_amount, paypal_email, transaction_date, transaction_status, order_id) VALUES (?, ?, ?, ?, ?, ?, ?)";
+		try {
+			$result = $this->memuonline->query($query, $data);
+			if($result === true) return true;
+		} catch(Throwable $exception) {
+			// A concurrent IPN may have inserted the same transaction ID; verify its stored contract below.
+		}
+
+		try {
+			$existing = $this->memuonline->query_fetch_single(
+				"SELECT user_id, payment_amount, paypal_email, order_id, transaction_status FROM ".WEBENGINE_PAYPAL_TRANSACTIONS." WHERE transaction_id = ?",
+				array($transaction_id)
+			);
+		} catch(Throwable $exception) {
+			return false;
+		}
+		if(!is_array($existing) || !isset($existing['user_id'], $existing['payment_amount'], $existing['paypal_email'], $existing['order_id'], $existing['transaction_status'])
+			|| !Validator::UnsignedNumber($existing['user_id']) || (int)$existing['user_id'] !== (int)$user_id
+			|| !is_numeric($existing['payment_amount']) || (int)round((float)$existing['payment_amount'] * 100) !== $paymentCents
+			|| !is_string($existing['paypal_email']) || strcasecmp($existing['paypal_email'], $paypal_email) !== 0
+			|| !is_string($existing['order_id']) || $existing['order_id'] !== $order_id) return false;
+		$status = (int)$existing['transaction_status'];
+		if($status === 1) return 'completed';
+		if($status === 2) return 'retry';
+		if($status === 0) return 'reversed';
+		return false;
+	}
+
+	public function paypal_transaction_mark_completed($transaction_id) {
+		if(!is_string($transaction_id) || !preg_match('/^[A-Za-z0-9._-]{1,50}$/D', $transaction_id)) return false;
+		try {
+			$result = $this->memuonline->query("UPDATE ".WEBENGINE_PAYPAL_TRANSACTIONS." SET transaction_status = ? WHERE transaction_id = ? AND transaction_status = ?", array(1, $transaction_id, 2));
+			if($result === true) return true;
+			$existing = $this->memuonline->query_fetch_single("SELECT transaction_status FROM ".WEBENGINE_PAYPAL_TRANSACTIONS." WHERE transaction_id = ?", array($transaction_id));
+			return is_array($existing) && isset($existing['transaction_status']) && (int)$existing['transaction_status'] === 1;
+		} catch(Throwable $exception) {
+			return false;
+		}
+	}
+
+	public function paypal_transaction_reversed_updatestatus($original_transaction_id) {
+		if(!is_string($original_transaction_id) || !preg_match('/^[A-Za-z0-9._-]{1,50}$/D', $original_transaction_id)) return null;
+		try {
+			$transaction = $this->memuonline->query_fetch_single(
+				"SELECT user_id, transaction_status FROM ".WEBENGINE_PAYPAL_TRANSACTIONS." WHERE transaction_id = ?",
+				array($original_transaction_id)
+			);
+		} catch(Throwable $exception) {
+			return false;
+		}
+		if($transaction === false) return false;
+		if($transaction === null) return null;
+		if(!is_array($transaction) || !isset($transaction['user_id'], $transaction['transaction_status']) || !Validator::UnsignedNumber($transaction['user_id'])) return false;
+		$transactionStatus = (int)$transaction['transaction_status'];
+		if($transactionStatus === 0) return (int)$transaction['user_id'];
+		if($transactionStatus !== 1) return false;
+		try {
+			$result = $this->memuonline->query(
+				"UPDATE ".WEBENGINE_PAYPAL_TRANSACTIONS." SET transaction_status = ? WHERE transaction_id = ? AND transaction_status = ?",
+				array(0, $original_transaction_id, 1)
+			);
+			if($result === true) return (int)$transaction['user_id'];
+			$afterUpdate = $this->memuonline->query_fetch_single(
+				"SELECT user_id, transaction_status FROM ".WEBENGINE_PAYPAL_TRANSACTIONS." WHERE transaction_id = ?",
+				array($original_transaction_id)
+			);
+			if(is_array($afterUpdate) && isset($afterUpdate['user_id'], $afterUpdate['transaction_status'])
+				&& (int)$afterUpdate['user_id'] === (int)$transaction['user_id'] && (int)$afterUpdate['transaction_status'] === 0) return (int)$afterUpdate['user_id'];
+		} catch(Throwable $exception) {
+			return false;
+		}
+		return false;
 	}
 
 	public function retrieveAccountIPs($username) {

@@ -43,6 +43,13 @@ function saveChanges() {
 	$xml->guild_score_multiplier = $_POST['setting_22'];
 	$xml->rankings_excluded_guilds = $_POST['setting_23'];
 	$xml->rankings_class_filter = $_POST['setting_24'];
+	$xml->rankings_class_filter_dw = $_POST['setting_67'];
+	$xml->rankings_class_filter_dk = $_POST['setting_68'];
+	$xml->rankings_class_filter_elf = $_POST['setting_69'];
+	$xml->rankings_class_filter_mg = $_POST['setting_70'];
+	$xml->rankings_class_filter_dl = $_POST['setting_71'];
+	$xml->rankings_class_filter_sum = $_POST['setting_72'];
+	$xml->rankings_class_filter_rf = $_POST['setting_73'];
 
 	$xml->rankings_enable_general = $_POST['setting_31'];
 	$xml->show_general_gens = $_POST['setting_32'];
@@ -228,6 +235,34 @@ $moduleConfig = simplexml_load_file($xmlPath);
 			<td>
 				<?php enabledisableCheckboxes('setting_24',$moduleConfig->rankings_class_filter,'Enabled','Disabled'); ?>
 			</td>
+		</tr>
+		<tr>
+			<th>Mago oscuro (DW)</th>
+			<td><?php enabledisableCheckboxes('setting_67',$moduleConfig->rankings_class_filter_dw,'Activada','Desactivada'); ?></td>
+		</tr>
+		<tr>
+			<th>Caballero oscuro (DK)</th>
+			<td><?php enabledisableCheckboxes('setting_68',$moduleConfig->rankings_class_filter_dk,'Activada','Desactivada'); ?></td>
+		</tr>
+		<tr>
+			<th>Elfa (ELF)</th>
+			<td><?php enabledisableCheckboxes('setting_69',$moduleConfig->rankings_class_filter_elf,'Activada','Desactivada'); ?></td>
+		</tr>
+		<tr>
+			<th>Gladiador mágico (MG)</th>
+			<td><?php enabledisableCheckboxes('setting_70',$moduleConfig->rankings_class_filter_mg,'Activada','Desactivada'); ?></td>
+		</tr>
+		<tr>
+			<th>Señor oscuro (DL)</th>
+			<td><?php enabledisableCheckboxes('setting_71',$moduleConfig->rankings_class_filter_dl,'Activada','Desactivada'); ?></td>
+		</tr>
+		<tr>
+			<th>Invocadora (SUM)</th>
+			<td><?php enabledisableCheckboxes('setting_72',$moduleConfig->rankings_class_filter_sum,'Activada','Desactivada'); ?></td>
+		</tr>
+		<tr>
+			<th>Luchador furia (RF)</th>
+			<td><?php enabledisableCheckboxes('setting_73',$moduleConfig->rankings_class_filter_rf,'Activada','Desactivada'); ?></td>
 		</tr>
 	</table>
 	

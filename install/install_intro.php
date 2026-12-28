@@ -15,26 +15,30 @@
 
 if(!defined('access') or !access or access != 'install') die();
 
-if(isset($_GET['action'])) {
-	if($_GET['action'] == 'install') {
+if(isset($_POST['action']) && is_string($_POST['action'])) {
+	if($_POST['action'] === 'install') {
+		if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '', 'install_csrf_token')) {
+			http_response_code(400);
+			die('El token de seguridad no es válido.');
+		}
 		$_SESSION['install_cstep']++;
 		header('Location: install.php');
 		die();
 	}
 }
 ?>
-<h4>Getting Started:</h4><br />
-<p>Welcome to WebEngine CMS installer. During the setup process, this installer will help you make sure your web server meets the minimum requirements to run the software. If you are installing the software in a shared web hosting account, please make sure your hosting provider allows outgoing remote connections to your Microsoft SQL Server (MSSQL) port (most commonly port 1433).</p>
+<h4>Primeros pasos</h4><br />
+<p>Bienvenido al instalador de WebEngine CMS. Durante la configuración, comprobarás que el servidor web cumple los requisitos mínimos para ejecutar el sitio. Si usas un plan de hosting compartido, confirma con tu proveedor que permite conexiones salientes al puerto de Microsoft SQL Server (MSSQL), normalmente el 1433.</p>
 
 <br />
 
-<h4>Latest Version:</h4><br />
-<p>To ensure the best possible experience with our software, make sure you are installing the latest stable version.</p>
-<a href="https://github.com/configservermu-collab/-Open-source-Restructuring-v1.0.0" target="_blank" class="btn btn-sm btn-default">GitHub Project</a>
+<h4>Versión estable</h4><br />
+<p>Para contar con las correcciones y mejoras disponibles, instala la versión estable más reciente.</p>
+<a href="https://github.com/configservermu-collab/-Open-source-Restructuring-v1.0.0" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-default">Proyecto en GitHub</a>
 
 <hr>
 
-<h4>License:</h4><br />
+<h4>Licencia</h4><br />
 <div class="panel panel-default">
 	<div class="panel-body" style="font-size:10px;">
 		The MIT License (MIT)<br /><br />
@@ -62,10 +66,14 @@ if(isset($_GET['action'])) {
 
 <hr>
 
-<h4>Thank You:</h4><br />
-<p>WebEngine CMS is open-source and I intend to keep it that way! I put a lot of effort and time into making this project possible, and I am very proud of what has been achieved so far. If you like my work, please consider supporting the continued development of the project by donating. Additionally you may also support this project by spreading the word about WebEngine CMS, giving us feedback and joining us in our social media websites and Discord server.</p>
+<h4>Gracias</h4><br />
+<p>WebEngine CMS es un proyecto de código abierto. Si quieres apoyar su desarrollo, puedes realizar una donación, compartir el proyecto, enviarnos comentarios o participar en nuestras redes sociales y en Discord.</p>
 <br />
 
-<p>To proceed with the installation process click the "Start Installation" button below.</p>
+<p>Para continuar, pulsa el botón «Iniciar instalación».</p>
 
-<a href="?action=install" class="btn btn-lg btn-success">Start Installation</a>
+<form method="post">
+	<input type="hidden" name="action" value="install">
+	<input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(webengineCsrfToken('install_csrf_token'), ENT_QUOTES, 'UTF-8'); ?>">
+	<button type="submit" class="btn btn-lg btn-success">Iniciar instalación</button>
+</form>

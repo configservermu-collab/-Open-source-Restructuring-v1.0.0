@@ -22,14 +22,14 @@ if(!config('plugins_system_enable',true)) {
 define('PLUGIN_ALLOW_UNINSTALL',true);
 $Plugins = new Plugins();
 
-if(isset($_REQUEST['enable'])) {
-	$Plugins->updatePluginStatus($_REQUEST['enable'],1);
-}
-if(isset($_REQUEST['disable'])) {
-	$Plugins->updatePluginStatus($_REQUEST['disable'],0);
-}
-if(isset($_REQUEST['uninstall'])) {
-	$uninstall_plugin = $Plugins->uninstallPlugin($_REQUEST['uninstall']);
+if(isset($_POST['plugin_action'], $_POST['plugin_id']) && is_string($_POST['plugin_action']) && is_string($_POST['plugin_id']) && Validator::UnsignedNumber($_POST['plugin_id'])) {
+	$pluginId = (int)$_POST['plugin_id'];
+	if($_POST['plugin_action'] === 'enable') {
+		$Plugins->updatePluginStatus($pluginId, 1);
+	} elseif($_POST['plugin_action'] === 'disable') {
+		$Plugins->updatePluginStatus($pluginId, 0);
+	} elseif($_POST['plugin_action'] === 'uninstall' && PLUGIN_ALLOW_UNINSTALL) {
+		$uninstall_plugin = $Plugins->uninstallPlugin($pluginId);
 	if($uninstall_plugin) {
 		message('success','Plugin successfully uninstalled.');
 	} else {
@@ -38,6 +38,7 @@ if(isset($_REQUEST['uninstall'])) {
 	$update_cache = $Plugins->rebuildPluginsCache();
 	if(!$update_cache) {
 		message('error','Could not update plugins cache data, make sure the file exists and it\'s writable!');
+	}
 	}
 }
 
@@ -57,26 +58,31 @@ if(is_array($plugins)) {
 		echo '</thead>';
 		echo '<tbody>';
 		foreach($plugins as $thisPlugin) {
+			$pluginName = isset($thisPlugin['name']) && is_string($thisPlugin['name']) ? $thisPlugin['name'] : '';
+			$pluginAuthor = isset($thisPlugin['author']) && is_string($thisPlugin['author']) ? $thisPlugin['author'] : '';
+			$pluginVersion = isset($thisPlugin['version']) && is_string($thisPlugin['version']) ? $thisPlugin['version'] : '';
+			$pluginCompatibility = isset($thisPlugin['compatibility']) && is_string($thisPlugin['compatibility']) ? implode(', ', explode('|', $thisPlugin['compatibility'])) : '';
+			$pluginInstallDate = isset($thisPlugin['install_date']) ? (int)$thisPlugin['install_date'] : 0;
 		
 			if($thisPlugin['status'] == 1) {
 				$status = '<span class="label label-success">enabled</span>';
-				$ed = $thisPlugin['id'] > 0 ? '<a class="btn btn-default btn-xs" href="index.php?module=plugins&disable='.$thisPlugin['id'].'">disable</a>' : '<span class="text-muted">incluido</span>';
+				$ed = $thisPlugin['id'] > 0 ? '<form method="post" action="'.htmlspecialchars(admincp_base('plugins'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="plugin_id" value="'.(int)$thisPlugin['id'].'"><button class="btn btn-default btn-xs" type="submit" name="plugin_action" value="disable">disable</button></form>' : '<span class="text-muted">incluido</span>';
 			} else {
 				$status = '<span class="label label-default">disabled</span>';
-				$ed = '<a class="btn btn-success btn-xs" href="index.php?module=plugins&enable='.$thisPlugin['id'].'">enable</a>';
+				$ed = '<form method="post" action="'.htmlspecialchars(admincp_base('plugins'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="plugin_id" value="'.(int)$thisPlugin['id'].'"><button class="btn btn-success btn-xs" type="submit" name="plugin_action" value="enable">enable</button></form>';
 			}
 			
 			$uninstall = '';
 			if(PLUGIN_ALLOW_UNINSTALL && $thisPlugin['id'] > 0) {
-				$uninstall = '<a class="btn btn-danger btn-xs" href="index.php?module=plugins&uninstall='.$thisPlugin['id'].'">uninstall</a></td>';
+				$uninstall = '<form method="post" action="'.htmlspecialchars(admincp_base('plugins'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="plugin_id" value="'.(int)$thisPlugin['id'].'"><button class="btn btn-danger btn-xs" type="submit" name="plugin_action" value="uninstall">uninstall</button></form>';
 			}
 			
 			echo '<tr>';
-			echo '<td>'.$thisPlugin['name'].'</td>';
-			echo '<td>'.$thisPlugin['author'].'</td>';
-			echo '<td>'.$thisPlugin['version'].'</td>';
-			echo '<td>'.implode(", ",explode("|",$thisPlugin['compatibility'])).'</td>';
-			echo '<td>'.date("m/d/Y",$thisPlugin['install_date']).'</td>';
+			echo '<td>'.htmlspecialchars($pluginName, ENT_QUOTES, 'UTF-8').'</td>';
+			echo '<td>'.htmlspecialchars($pluginAuthor, ENT_QUOTES, 'UTF-8').'</td>';
+			echo '<td>'.htmlspecialchars($pluginVersion, ENT_QUOTES, 'UTF-8').'</td>';
+			echo '<td>'.htmlspecialchars($pluginCompatibility, ENT_QUOTES, 'UTF-8').'</td>';
+			echo '<td>'.date("m/d/Y",$pluginInstallDate).'</td>';
 			echo '<td>'.$status.'</td>';
 			echo '<td>'.$ed.'  '.$uninstall.'';
 			echo '</tr>';

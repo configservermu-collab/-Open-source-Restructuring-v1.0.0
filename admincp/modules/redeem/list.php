@@ -13,11 +13,11 @@
 
 echo '<h2>Redeemable Codes List</h2>';
 
-if(check_value($_GET['disable'])) {
+if(isset($_POST['disable']) && is_string($_POST['disable']) && Validator::UnsignedNumber($_POST['disable'])) {
 	try {
 		
 		$RedeemCodeDisable = new \Plugin\RedeemCode\RedeemCode();
-		$RedeemCodeDisable->disableCode($_GET['disable']);
+		$RedeemCodeDisable->disableCode((int)$_POST['disable']);
 		
 	} catch(Exception $ex) {
 		message('error', $ex->getMessage());
@@ -63,7 +63,7 @@ echo '<table class="table table-hover table-striped">';
 			echo '<td>'.$status.'</td>';
 			echo '<td>';
 				if($codeData['status'] != 1) {
-					echo '<a href="'.admincp_base('redeem&page=list&disable='.$codeData['id']).'" class="btn btn-danger btn-xs">disable</a>&nbsp;';
+					echo '<form method="post" action="'.htmlspecialchars(admincp_base('redeem&page=list'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><button type="submit" name="disable" value="'.(int)$codeData['id'].'" class="btn btn-danger btn-xs">disable</button></form>&nbsp;';
 				}
 				
 				echo '<a href="'.admincp_base('redeem&page=logs&id='.$codeData['id']).'" class="btn btn-default btn-xs">logs</a>';

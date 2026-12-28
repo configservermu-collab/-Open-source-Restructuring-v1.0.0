@@ -74,9 +74,9 @@ if(isset($_POST['edit_submit'])) {
 }
 
 // DELETE CONFIG
-if(isset($_GET['delete'])) {
+if(isset($_POST['delete']) && is_string($_POST['delete'])) {
 	try {
-		$creditSystem->setConfigId($_GET['delete']);
+		$creditSystem->setConfigId($_POST['delete']);
 		$creditSystem->deleteConfig();
 	} catch (Exception $ex) {
 		message('error', $ex->getMessage());
@@ -283,7 +283,7 @@ echo '<div class="row">';
 				echo '<div class="panel panel-default">';
 					echo '<div class="panel-heading">';
 						echo $data['config_title'];
-						echo '<a href="'.admincp_base("creditsconfigs&delete=".$data['config_id']).'" class="btn btn-danger btn-xs pull-right">Delete</a>';
+				echo '<form method="post" action="'.htmlspecialchars(admincp_base('creditsconfigs'), ENT_QUOTES, 'UTF-8').'" style="display:inline"><input type="hidden" name="delete" value="'.(int)$data['config_id'].'"><button type="submit" class="btn btn-danger btn-xs pull-right">Delete</button></form>';
 						echo '<a href="'.admincp_base("creditsconfigs&edit=".$data['config_id']).'" class="btn btn-default btn-xs pull-right" style="margin-right:5px;">Edit</a>';
 					echo '</div>';
 					echo '<div class="panel-body">';

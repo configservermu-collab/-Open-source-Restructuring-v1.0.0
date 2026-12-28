@@ -1,7 +1,9 @@
 <?php
 (!isLoggedIn()) ? redirect(1,'login') : null;
+require_once __PATH_CLASSES__ . 'class.publiccontactlink.php';
 
 include 'api/mercadopago/vendor/autoload.php';
+require_once __PATH_API__ . 'mercadopago/resource/class/preference_builder.php';
 loadModuleConfigs('donation.mercadopago');
 
 $common = new common();
@@ -36,7 +38,7 @@ for ($i = 1; $i <= 10; $i++) {
             $imageUrl = __BASE_URL__ . ltrim($imageRaw, '/');
         }
     }
-    if($price <= 0 || $credits <= 0) continue;
+    if($price <= 0 || $credits <= 0 || $currencyId <= 0 || !array_key_exists($currencyId, $creditCatalog)) continue;
     $packs[] = [
         'index' => $i,
         'price' => $price,
@@ -47,22 +49,69 @@ for ($i = 1; $i <= 10; $i++) {
     ];
 }
 
-$token = mconfig('access_token');
+$token = MercadoPagoSecretStore::get('access_token', (string)mconfig('access_token'));
 $titulo = mconfig('mercadopago_title');
 $description = mconfig('mercadopago_description');
-$tipoDeMoneda = mconfig('mercadopago_currency'); 
+$tipoDeMoneda = strtoupper(trim((string)mconfig('mercadopago_currency')));
+$currencyCodeValid = preg_match('/^[A-Z]{3}$/D', $tipoDeMoneda) === 1;
 $user = $accountInfo[_CLMN_USERNM_];
-$success = mconfig('mercadopago_return_url');  
-$returnApi = mconfig('mercadopago_api_return_url'); 
+$success = mconfig('mercadopago_return_url');
+$returnApi = mconfig('mercadopago_api_return_url');
 $packsAvailable = count($packs);
 $mercadopagoActive = (bool)mconfig('active');
-$paymentsReady = $mercadopagoActive && $token !== '';
+$callbackReady = WebEngineMercadoPagoPreferenceBuilder::isSecureNotificationUrl($returnApi);
+$paymentsReady = $mercadopagoActive && trim((string)$token) !== '' && $callbackReady && $currencyCodeValid;
+$csrfToken = webengineCsrfToken();
+$checkoutError = '';
 
 if($paymentsReady) {
-    MercadoPago\SDK::setAccessToken($token);
+    MercadoPago\MercadoPagoConfig::setAccessToken($token);
 }
 
-echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></div>';  
+if(isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mercadopago_action'])) {
+    if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) {
+        http_response_code(400);
+        $checkoutError = 'La solicitud de pago no es válida. Recarga la página e inténtalo otra vez.';
+    } elseif(!is_string($_POST['mercadopago_action']) || $_POST['mercadopago_action'] !== 'create_preference'
+        || !isset($_POST['pack_index']) || !is_string($_POST['pack_index'])) {
+        http_response_code(400);
+        $checkoutError = 'El paquete seleccionado no es válido.';
+    } elseif(!$paymentsReady) {
+        http_response_code(503);
+        $checkoutError = 'Mercado Pago no está configurado para aceptar pagos en este momento.';
+    } else {
+        $requestedPackIndex = filter_var($_POST['pack_index'], FILTER_VALIDATE_INT, array('options' => array('min_range' => 1, 'max_range' => 10)));
+        $selectedPack = false;
+        if($requestedPackIndex !== false) {
+            foreach($packs as $pack) {
+                if($pack['index'] === $requestedPackIndex) { $selectedPack = $pack; break; }
+            }
+        }
+        if($selectedPack === false) {
+            http_response_code(400);
+            $checkoutError = 'El paquete seleccionado ya no está disponible.';
+        } else {
+            $payload = $user.'|' . $selectedPack['credits'] . '|' . $selectedPack['currencyId'];
+            $sandboxMode = (int)mconfig('mercadopago_enable_sandbox') === 1;
+            try {
+                $request = WebEngineMercadoPagoPreferenceBuilder::buildRequest($selectedPack, (string)$titulo, $tipoDeMoneda, $payload, (string)$success, $returnApi);
+                $preference = (new MercadoPago\Client\Preference\PreferenceClient())->create($request);
+                $preferenceUrl = WebEngineMercadoPagoPreferenceBuilder::checkoutUrl($preference, $sandboxMode);
+                if($preferenceUrl === false) throw new RuntimeException('Mercado Pago did not return a valid checkout URL.');
+                header('Cache-Control: no-store, private');
+                header('Location: ' . $preferenceUrl, true, 303);
+                exit;
+            } catch(Throwable $exception) {
+                http_response_code(502);
+                $checkoutError = 'No se pudo generar el enlace de pago. Revisa la configuración de Mercado Pago.';
+            }
+        }
+    }
+}
+
+echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></div>';
+
+if($checkoutError !== '') message('error', $checkoutError);
 
         if(!$paymentsReady) {
             message('warning', 'MercadoPago no está configurado o se encuentra desactivado.');
@@ -127,7 +176,7 @@ echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></di
     margin-bottom:16px;
 }
 
-.donation-card a.donation-card-button{
+.donation-card .donation-card-button{
     background:#09b56d;
     color:#12141d;
     border:none;
@@ -138,9 +187,10 @@ echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></di
     transition:transform .2s ease,box-shadow .2s ease;
     text-decoration:none;
     display:inline-block;
+    font-family:inherit;
 }
 
-.donation-card a.donation-card-button:hover{
+.donation-card .donation-card-button:hover{
     transform:translateY(-2px);
     box-shadow:0 6px 18px rgba(9,181,109,.35);
 }
@@ -161,35 +211,6 @@ echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></di
 </style>';
             echo '<div class="donation-grid">';
             foreach($packs as $pack) {
-                $preference = new MercadoPago\Preference();
-                $item = new MercadoPago\Item();
-                
-                // CORRECCIÓN: external_reference con formato username|credits|currencyId
-                $payload = $user.'|'.$pack['credits'].'|'.$pack['currencyId'];
-                
-                $item->id = 'pack'.$pack['index'];
-                $item->title = $titulo.' - '.$pack['credits'].' '.$pack['currencyLabel'];
-                $item->description = $titulo.' - '.$pack['credits'].' '.$pack['currencyLabel'];
-                $item->category_id = 'home';
-                $item->quantity = 1;
-                $item->unit_price = $pack['price'];
-                if($pack['imageUrl'] !== '') {
-                    $item->picture_url = $pack['imageUrl'];
-                }
-                $preference->items = array($item);
-                
-                // CORRECCIÓN: Agregar external_reference
-                $preference->external_reference = $payload;
-                
-                $preference->back_urls = array(
-                    'success' => $success,
-                    'failure' => $success,
-                    'pending' => $success
-                );
-                $preference->auto_return = 'approved';
-                $preference->notification_url = $returnApi;
-                $preference->save();
-
                 $amountDisplay = number_format($pack['price'], 2, '.', '');
                 $imageUrl = $pack['imageUrl'] !== '' ? $pack['imageUrl'] : $defaultImage;
                 $resolvedImage = htmlspecialchars($imageUrl, ENT_QUOTES, 'UTF-8');
@@ -204,7 +225,12 @@ echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></di
                 }
                     echo '<div class="donation-card-title">'.$title.'</div>';
                     echo '<div class="donation-card-price">'.$priceLabel.'</div>';
-                    echo '<a class="donation-card-button" href="'.htmlspecialchars($preference->init_point, ENT_QUOTES, 'UTF-8').'" target="_blank" rel="noopener">Comprar Ahora!</a>';
+                    echo '<form method="post" class="donation-checkout-form">';
+                    echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8').'">';
+                    echo '<input type="hidden" name="mercadopago_action" value="create_preference">';
+                    echo '<input type="hidden" name="pack_index" value="'.(int)$pack['index'].'">';
+                    echo '<button type="submit" class="donation-card-button">Comprar ahora</button>';
+                    echo '</form>';
                 echo '</div>';
             }
             echo '</div>';
@@ -221,8 +247,12 @@ echo '<div class="page-title"><span>' . htmlspecialchars($titulo) . '</span></di
 
         if (!empty($contact)) {
             echo '<p><strong>📧 Contacto:</strong><br>';
-            $contactHref = filter_var($contact, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$contact : $contact;
-            echo '<a href="'.htmlspecialchars($contactHref, ENT_QUOTES, 'UTF-8').'" target="_blank" style="display:inline-block; margin-top:5px; padding:6px 12px; background:#28a745; color:#fff; text-decoration:none; border-radius:4px;">Contactar ahora</a>';
+            $contactHref = PublicContactLink::resolve($contact);
+            if($contactHref !== false) {
+                echo '<a href="'.htmlspecialchars($contactHref, ENT_QUOTES, 'UTF-8').'" target="_blank" rel="noopener noreferrer" style="display:inline-block; margin-top:5px; padding:6px 12px; background:#28a745; color:#fff; text-decoration:none; border-radius:4px;">Contactar ahora</a>';
+            } else {
+                echo '<span>'.htmlspecialchars((string)$contact, ENT_QUOTES, 'UTF-8').'</span>';
+            }
             echo '</p>';
         }
 
