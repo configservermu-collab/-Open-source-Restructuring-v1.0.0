@@ -51,7 +51,7 @@ if(isset($_POST['install_step_5_submit'])) {
 		$installWindowsIntegratedAuth = isset($_SESSION['install_sql_integrated_auth']) && $_SESSION['install_sql_integrated_auth'] === true;
 
 		// Set Configs
-		$webengineDefaultConfig['admins'] = array();
+		$webengineDefaultConfig['admins'] = array($adminUsername => 100);
 		$webengineDefaultConfig['server_files'] = strtolower($_POST['install_step_5_7']);
 		$webengineDefaultConfig['website_origin'] = $websiteOrigin;
 		$webengineDefaultConfig['SQL_DB_HOST'] = $_SESSION['install_sql_host'];

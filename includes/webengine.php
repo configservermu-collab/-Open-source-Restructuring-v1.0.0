@@ -155,7 +155,7 @@ if($checkConfigs) {
 if(!@include_once(__PATH_CONFIGS__ . $webengine['file_compatibility'][strtolower($config['server_files'])]['file'])) throw new Exception('Could not load the table definitions.');
 
 # CMS Status
-if(!$config['system_active'] && access != 'cron') {
+if(!$config['system_active'] && access != 'cron' && access != 'admincp') {
 	if(!array_key_exists($_SESSION['username'], $config['admins'])) {
 		header('Location: ' . $config['maintenance_page']);
 		die();
