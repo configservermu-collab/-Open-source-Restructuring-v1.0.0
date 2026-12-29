@@ -136,16 +136,39 @@ try {
 	$ledgerSql = is_file($ledgerSqlFile) && is_readable($ledgerSqlFile) ? file_get_contents($ledgerSqlFile) : false;
 	foreach($ledgerDatabaseNames as $ledgerDatabaseName) {
 		$ledgerDatabase = $ledgerDatabaseName === $selectedInstallDatabaseName ? $mudb : new dB($_SESSION['install_sql_host'], $_SESSION['install_sql_port'], $ledgerDatabaseName, $_SESSION['install_sql_user'], $_SESSION['install_sql_pass'], $_SESSION['install_sql_dsn']);
-		$ledgerExists = !$ledgerDatabase->dead ? $ledgerDatabase->query_fetch_single("SELECT * FROM sysobjects WHERE xtype = 'U' AND name = ?", array('WEBENGINE_PAYMENT_CREDIT_LEDGER')) : false;
-		$ledgerReady = is_string($ledgerSql) && trim($ledgerSql) !== '' && !$ledgerDatabase->dead && $ledgerExists !== false;
-		if($ledgerReady && !$ledgerExists) {
-			$ledgerReady = ($createRequested || $recreateRequested) ? $ledgerDatabase->query($ledgerSql) : false;
+		$ledgerExists = (!$ledgerDatabase->dead && is_string($ledgerSql) && trim($ledgerSql) !== '')
+			? $ledgerDatabase->query_fetch_single("SELECT * FROM sysobjects WHERE xtype = 'U' AND name = ?", array('WEBENGINE_PAYMENT_CREDIT_LEDGER'))
+			: false;
+		$ledgerStatus = 'error';
+		$ledgerDetail = 'No se pudo comprobar la tabla ni el archivo SQL de instalación.';
+		if(!is_string($ledgerSql) || trim($ledgerSql) === '') {
+			$ledgerDetail = 'No se encuentra install/sql/WEBENGINE_PAYMENT_CREDIT_LEDGER.sql.';
+		} elseif($ledgerDatabase->dead) {
+			$ledgerDetail = 'No se pudo conectar a esta base de datos.';
+		} elseif($ledgerExists === false) {
+			$ledgerDetail = 'SQL Server no pudo consultar la existencia de la tabla; revisa permisos y el log privado de errores SQL.';
+		} elseif($ledgerExists === null) {
+			if($createRequested || $recreateRequested) {
+				if($ledgerDatabase->query($ledgerSql)) {
+					$ledgerStatus = WebEngineInstallerDatabase::hasPaymentLedgerSchema($ledgerDatabase) ? 'ready' : 'incompatible';
+					$ledgerDetail = ($ledgerStatus === 'ready') ? '' : 'La tabla se creó, pero sus columnas o su clave única no coinciden con el esquema requerido.';
+				} else {
+					$ledgerDetail = 'SQL Server rechazó la creación de la tabla; revisa permisos y el log privado de errores SQL.';
+				}
+			} else {
+				$ledgerStatus = 'missing';
+				$ledgerDetail = 'La tabla todavía no existe. Pulsa «Crear tablas faltantes» para instalarla.';
+			}
+		} else {
+			$ledgerStatus = WebEngineInstallerDatabase::hasPaymentLedgerSchema($ledgerDatabase) ? 'ready' : 'incompatible';
+			$ledgerDetail = ($ledgerStatus === 'ready') ? '' : 'La tabla existe, pero no coincide con las columnas requeridas o la clave única provider + transaction_id. El instalador no modificó ni eliminó la tabla.';
 		}
-		if($ledgerReady) $ledgerReady = WebEngineInstallerDatabase::hasPaymentLedgerSchema($ledgerDatabase);
 		$safeLedgerDatabaseName = htmlspecialchars($ledgerDatabaseName, ENT_QUOTES, 'UTF-8');
-		if(!$ledgerReady) {
-			echo '<div class="list-group-item">WEBENGINE_PAYMENT_CREDIT_LEDGER ('.$safeLedgerDatabaseName.')<span class="label label-danger pull-right">Falta o error</span></div>';
-			$error = true;
+		if($ledgerStatus !== 'ready') {
+			$ledgerLabelClass = ($ledgerStatus === 'missing') ? 'label-warning' : 'label-danger';
+			$ledgerLabel = ($ledgerStatus === 'missing') ? 'Falta' : (($ledgerStatus === 'incompatible') ? 'Esquema incompatible' : 'Error SQL');
+			echo '<div class="list-group-item">WEBENGINE_PAYMENT_CREDIT_LEDGER ('.$safeLedgerDatabaseName.')<span class="label '.$ledgerLabelClass.' pull-right">'.$ledgerLabel.'</span><div>'.htmlspecialchars($ledgerDetail, ENT_QUOTES, 'UTF-8').'</div></div>';
+			if($ledgerStatus !== 'missing') $error = true;
 			$allTablesReady = false;
 		} else {
 			echo '<div class="list-group-item">WEBENGINE_PAYMENT_CREDIT_LEDGER ('.$safeLedgerDatabaseName.')<span class="label label-success pull-right">Lista</span></div>';
@@ -155,16 +178,39 @@ try {
 	$mercadoPagoSql = is_file($mercadoPagoSqlFile) && is_readable($mercadoPagoSqlFile) ? file_get_contents($mercadoPagoSqlFile) : false;
 	foreach($ledgerDatabaseNames as $paymentDatabaseName) {
 		$paymentDatabase = $paymentDatabaseName === $selectedInstallDatabaseName ? $mudb : new dB($_SESSION['install_sql_host'], $_SESSION['install_sql_port'], $paymentDatabaseName, $_SESSION['install_sql_user'], $_SESSION['install_sql_pass'], $_SESSION['install_sql_dsn']);
-		$transactionsExist = !$paymentDatabase->dead ? $paymentDatabase->query_fetch_single("SELECT * FROM sysobjects WHERE xtype = 'U' AND name = ?", array('WEBENGINE_MERCADOPAGO_TRANSACTIONS')) : false;
-		$transactionsReady = is_string($mercadoPagoSql) && trim($mercadoPagoSql) !== '' && !$paymentDatabase->dead && $transactionsExist !== false;
-		if($transactionsReady && !$transactionsExist) {
-			$transactionsReady = ($createRequested || $recreateRequested) ? $paymentDatabase->query($mercadoPagoSql) : false;
+		$transactionsExist = (!$paymentDatabase->dead && is_string($mercadoPagoSql) && trim($mercadoPagoSql) !== '')
+			? $paymentDatabase->query_fetch_single("SELECT * FROM sysobjects WHERE xtype = 'U' AND name = ?", array('WEBENGINE_MERCADOPAGO_TRANSACTIONS'))
+			: false;
+		$transactionsStatus = 'error';
+		$transactionsDetail = 'No se pudo comprobar la tabla ni el archivo SQL de instalación.';
+		if(!is_string($mercadoPagoSql) || trim($mercadoPagoSql) === '') {
+			$transactionsDetail = 'No se encuentra install/sql/WEBENGINE_MERCADOPAGO_TRANSACTIONS.sql.';
+		} elseif($paymentDatabase->dead) {
+			$transactionsDetail = 'No se pudo conectar a esta base de datos.';
+		} elseif($transactionsExist === false) {
+			$transactionsDetail = 'SQL Server no pudo consultar la existencia de la tabla; revisa permisos y el log privado de errores SQL.';
+		} elseif($transactionsExist === null) {
+			if($createRequested || $recreateRequested) {
+				if($paymentDatabase->query($mercadoPagoSql)) {
+					$transactionsStatus = WebEngineInstallerDatabase::hasMercadoPagoTransactionsSchema($paymentDatabase) ? 'ready' : 'incompatible';
+					$transactionsDetail = ($transactionsStatus === 'ready') ? '' : 'La tabla se creó, pero sus columnas o el índice único id_compra no coinciden con el esquema requerido.';
+				} else {
+					$transactionsDetail = 'SQL Server rechazó la creación de la tabla; revisa permisos y el log privado de errores SQL.';
+				}
+			} else {
+				$transactionsStatus = 'missing';
+				$transactionsDetail = 'La tabla todavía no existe. Pulsa «Crear tablas faltantes» para instalarla.';
+			}
+		} else {
+			$transactionsStatus = WebEngineInstallerDatabase::hasMercadoPagoTransactionsSchema($paymentDatabase) ? 'ready' : 'incompatible';
+			$transactionsDetail = ($transactionsStatus === 'ready') ? '' : 'La tabla existe, pero no cumple el esquema requerido o no tiene un índice único en id_compra. No se modificó ni eliminó la tabla; revisa duplicados antes de migrarla.';
 		}
-		if($transactionsReady) $transactionsReady = WebEngineInstallerDatabase::hasMercadoPagoTransactionsSchema($paymentDatabase);
 		$safePaymentDatabaseName = htmlspecialchars($paymentDatabaseName, ENT_QUOTES, 'UTF-8');
-		if(!$transactionsReady) {
-			echo '<div class="list-group-item">WEBENGINE_MERCADOPAGO_TRANSACTIONS ('.$safePaymentDatabaseName.')<span class="label label-danger pull-right">Falta o esquema incompatible</span></div>';
-			$error = true;
+		if($transactionsStatus !== 'ready') {
+			$transactionsLabelClass = ($transactionsStatus === 'missing') ? 'label-warning' : 'label-danger';
+			$transactionsLabel = ($transactionsStatus === 'missing') ? 'Falta' : (($transactionsStatus === 'incompatible') ? 'Esquema incompatible' : 'Error SQL');
+			echo '<div class="list-group-item">WEBENGINE_MERCADOPAGO_TRANSACTIONS ('.$safePaymentDatabaseName.')<span class="label '.$transactionsLabelClass.' pull-right">'.$transactionsLabel.'</span><div>'.htmlspecialchars($transactionsDetail, ENT_QUOTES, 'UTF-8').'</div></div>';
+			if($transactionsStatus !== 'missing') $error = true;
 			$allTablesReady = false;
 		} else {
 			echo '<div class="list-group-item">WEBENGINE_MERCADOPAGO_TRANSACTIONS ('.$safePaymentDatabaseName.')<span class="label label-success pull-right">Lista</span></div>';
