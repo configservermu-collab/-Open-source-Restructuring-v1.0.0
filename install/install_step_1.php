@@ -14,11 +14,31 @@
  */
 
 if(!defined('access') or !access or access != 'install') die();
+$privatePermissionRepairNotice = '';
+$privatePermissionRepairError = '';
+if(isset($_POST['install_step_1_repair_private_permissions'])) {
+	try {
+		if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '', 'install_csrf_token')) throw new Exception('Token de seguridad no válido.');
+		if(DIRECTORY_SEPARATOR === '\\') throw new Exception('Windows no permite verificar estos permisos POSIX desde el instalador.');
+		if(!function_exists('chmod')) throw new Exception('PHP no tiene disponible chmod(); pide al hosting habilitarlo.');
+		$privateConfigDirectory = rtrim(__PATH_CONFIGS__, '/\\');
+		if(is_link(rtrim(__PATH_INCLUDES__, '/\\')) || is_link($privateConfigDirectory) || !WebEngineInstallerPaths::isContained(__ROOT_DIR__, $privateConfigDirectory, false)) throw new Exception('La ruta includes/config/ usa un enlace o sale de la instalación; no se cambiarán permisos automáticamente.');
+		if(!is_dir($privateConfigDirectory)) throw new Exception('No existe includes/config/; restáurala desde el paquete de instalación.');
+		if(!@chmod($privateConfigDirectory, 0700)) throw new Exception('PHP no pudo aplicar el modo 0700. Comprueba el propietario en cPanel.');
+		clearstatcache(true, $privateConfigDirectory);
+		if(!WebEngineInstallerPaths::hasSafePrivateDirectoryPermissions($privateConfigDirectory)) throw new Exception('El hosting no confirmó el modo 0700 o el usuario PHP no puede escribir en includes/config/.');
+		$privatePermissionRepairNotice = 'Se aplicó y verificó el modo 0700 en includes/config/. Los archivos privados nuevos se crearán con modo 0600.';
+	} catch(Throwable $ex) {
+		$privatePermissionRepairError = $ex->getMessage();
+	}
+}
 ?>
 <h3>Requisitos del servidor web</h3>
 <br />
 <?php
 echo '<div class="list-group">';
+if($privatePermissionRepairNotice !== '') echo '<div class="alert alert-success" role="status">'.htmlspecialchars($privatePermissionRepairNotice, ENT_QUOTES, 'UTF-8').'</div>';
+if($privatePermissionRepairError !== '') echo '<div class="alert alert-danger" role="alert">'.htmlspecialchars($privatePermissionRepairError, ENT_QUOTES, 'UTF-8').'</div>';
 
 	$chk_1 = version_compare(PHP_VERSION, '8.6', '>=');
 	$check_1 = ($chk_1 ? '<span class="label label-success">Correcto</span>' : '<span class="label label-danger">Revisar</span>');
@@ -149,13 +169,50 @@ echo '<div class="list-group-item">Permisos privados de includes/config/ (direct
 $privatePermissionLabel = !$privateConfigPermissionsOk ? '<span class="label label-danger">Revisar</span>' : ($privatePermissionModeSupported ? '<span class="label label-warning">Se verificarán al continuar</span>' : '<span class="label label-warning">No verificable en Windows</span>');
 echo '<span class="pull-right">'.$privatePermissionLabel.'</span>';
 echo '</div>';
+if(!$privateConfigPermissionsOk) {
+	if(!is_dir(__PATH_CONFIGS__)) {
+		$privatePermissionDetail = 'No existe includes/config/. Restáurala desde el paquete de instalación.';
+	} elseif(!is_writable(__PATH_CONFIGS__)) {
+		$privatePermissionDetail = 'PHP no puede escribir en includes/config/. En cPanel, corrige el propietario o permite escritura al usuario PHP.';
+	} elseif($privatePermissionModeSupported && !$chk_18) {
+		$privatePermissionDetail = 'PHP no tiene disponible chmod(). Pide al hosting habilitarlo para aplicar permisos privados.';
+	} else {
+		$privateConfigMode = @fileperms(__PATH_CONFIGS__);
+		$privatePermissionDetail = is_int($privateConfigMode)
+			? 'El modo actual del directorio es '.sprintf('%04o', $privateConfigMode & 0777).'; debe ser 0700 o 0750. Los archivos privados deben quedar en 0600.'
+			: 'PHP no pudo leer los permisos actuales. Comprueba el propietario y los permisos de includes/config/ en cPanel.';
+	}
+	echo '<div class="list-group-item list-group-item-warning"><strong>Cómo corregirlo:</strong> '.htmlspecialchars($privatePermissionDetail, ENT_QUOTES, 'UTF-8').'</div>';
+	if($privatePermissionModeSupported && $chk_18 && is_dir(__PATH_CONFIGS__)) {
+		echo '<form action="" method="post" class="list-group-item">';
+		echo '<input type="hidden" name="csrf_token" value="'.htmlspecialchars(webengineCsrfToken('install_csrf_token'), ENT_QUOTES, 'UTF-8').'">';
+		echo '<button type="submit" name="install_step_1_repair_private_permissions" value="1" class="btn btn-warning">Aplicar y verificar modo 0700 en includes/config/</button>';
+		echo '<span> Solo corrige los permisos del directorio; no modifica rutas ni archivos.</span>';
+		echo '</form>';
+	}
+}
 
 if(is_array($writablePaths)) {
 	$pendingWritableFiles = array();
+	$writablePathEntryNumber = 0;
 	foreach($writablePaths as $filepath) {
-		if(!is_string($filepath) || $filepath === '' || preg_match('~^(?:[\\\\/]|[A-Za-z]:)|(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)|:|\\x00~', $filepath)) {
+		$writablePathEntryNumber++;
+		$writablePathEntryLabel = 'Entrada '.$writablePathEntryNumber.' de includes/config/writable.paths.json';
+		$writablePathProblem = '';
+		if(!is_string($filepath)) {
+			$writablePathProblem = 'el valor no es texto';
+		} elseif(trim($filepath) === '') {
+			$writablePathProblem = 'la ruta está vacía';
+		} elseif(preg_match('~^(?:[\\\\/]|[A-Za-z]:)~', $filepath)) {
+			$writablePathProblem = 'la ruta es absoluta; usa una ruta relativa dentro de includes/';
+		} elseif(preg_match('~(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)~', $filepath)) {
+			$writablePathProblem = 'la ruta contiene un segmento ..; elimínalo para mantenerla dentro de includes/';
+		} elseif(preg_match('~:|\\x00~', $filepath)) {
+			$writablePathProblem = 'la ruta contiene caracteres no permitidos';
+		}
+		if($writablePathProblem !== '') {
 			$hasIssues = true;
-			echo '<div class="list-group-item">Ruta de permiso inválida<span class="pull-right"><span class="label label-danger">Revisar</span></span></div>';
+			echo '<div class="list-group-item"><strong>'.htmlspecialchars($writablePathEntryLabel, ENT_QUOTES, 'UTF-8').':</strong> '.htmlspecialchars($writablePathProblem, ENT_QUOTES, 'UTF-8').'. Corrige esa entrada para que sea una ruta relativa, sin .., dentro de includes/.<span class="pull-right"><span class="label label-danger">Revisar</span></span></div>';
 			continue;
 		}
 		$isDirectoryPath = preg_match('~[\\\\/]$~', $filepath) === 1;
@@ -163,7 +220,28 @@ if(is_array($writablePaths)) {
 		$fullPath = __PATH_INCLUDES__ . $relativeWritablePath;
 		if(!WebEngineInstallerPaths::isContained(__PATH_INCLUDES__, $fullPath, !$isDirectoryPath)) {
 			$hasIssues = true;
-			echo '<div class="list-group-item">Ruta fuera de includes/ o enlazada a otra ubicación<span class="pull-right"><span class="label label-danger">Revisar</span></span></div>';
+			$pathContainsLink = false;
+			$pathCursor = rtrim(__PATH_INCLUDES__, '/\\');
+			$pathParts = explode(DIRECTORY_SEPARATOR, trim($relativeWritablePath, '/\\'));
+			foreach($pathParts as $pathPart) {
+				if($pathPart === '') continue;
+				$pathCursor .= DIRECTORY_SEPARATOR.$pathPart;
+				if(is_link($pathCursor)) {
+					$pathContainsLink = true;
+					break;
+				}
+			}
+			if($pathContainsLink) {
+				$containmentProblem = 'incluye un enlace simbólico; usa una carpeta o archivo real dentro de includes/';
+			} elseif($isDirectoryPath && !is_dir($fullPath)) {
+				$containmentProblem = 'la carpeta indicada no existe; créala dentro de includes/';
+			} elseif(!$isDirectoryPath && !is_dir(dirname($fullPath))) {
+				$containmentProblem = 'la carpeta padre no existe; créala dentro de includes/';
+			} else {
+				$containmentProblem = 'la ruta real resuelve fuera de includes/; cambia la entrada por una ubicación interna segura';
+			}
+			$displayWritablePath = 'includes/'.str_replace(DIRECTORY_SEPARATOR, '/', $relativeWritablePath);
+			echo '<div class="list-group-item"><strong>'.htmlspecialchars($writablePathEntryLabel, ENT_QUOTES, 'UTF-8').'</strong> ('.htmlspecialchars($displayWritablePath, ENT_QUOTES, 'UTF-8').'): '.htmlspecialchars($containmentProblem, ENT_QUOTES, 'UTF-8').'. Corrige la entrada en includes/config/writable.paths.json; el instalador no crea ni habilita rutas externas.<span class="pull-right"><span class="label label-danger">Revisar</span></span></div>';
 			continue;
 		}
 		if(file_exists($fullPath)) {
