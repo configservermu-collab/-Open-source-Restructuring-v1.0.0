@@ -177,6 +177,7 @@ function debug($value) {
 function canAccessAdminCP($username) {
 	if(!check_value($username)) return;
 	$admins = config('admins', true);
+	if(is_string($admins) && hash_equals($admins, $username)) return true;
 	if(is_array($admins) && (array_key_exists($username, $admins) || in_array($username, $admins, true))) return true;
 	return false;
 }
