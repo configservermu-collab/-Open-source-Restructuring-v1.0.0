@@ -13,6 +13,9 @@
  * http://opensource.org/licenses/MIT
  */
 
+header('Location: '.admincp_base('admincp_security'));
+exit;
+
 echo '<h1 class="page-header">AdminCP Access</h1>';
 echo '<p>To remove an admin set their access level to 0.</p>';
 

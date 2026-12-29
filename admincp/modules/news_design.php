@@ -5,7 +5,7 @@
  */
 
 if(!defined('access')) die('Access denied.');
-if(!isLoggedIn() || !canAccessAdminCP($_SESSION['username'])) { message('error','Access denied.'); return; }
+if(!isAdmincpAuthenticated()) { message('error','Access denied.'); return; }
 
 /* ------------------ CONFIG ------------------ */
 $ALLOWED      = ['cascada','full','expandida'];

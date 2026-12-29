@@ -48,7 +48,7 @@
 			// Log Ban
 			$banLogData = array(
 				'acc' => $_POST['ban_account'],
-				'by' => $_SESSION['username'],
+				'by' => $_SESSION['admincp_auth_username'],
 				'type' => $banType,
 				'date' => time(),
 				'days' => $_POST['ban_days'],
@@ -62,7 +62,7 @@
 			if($banType == "temporal") {
 				$tempBanData = array(
 					'acc' => $_POST['ban_account'],
-					'by' => $_SESSION['username'],
+					'by' => $_SESSION['admincp_auth_username'],
 					'date' => time(),
 					'days' => $_POST['ban_days'],
 					'reason' => (isset($_POST['ban_reason']) ? $_POST['ban_reason'] : "")

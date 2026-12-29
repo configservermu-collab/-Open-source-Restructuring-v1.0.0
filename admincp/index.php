@@ -20,12 +20,36 @@ try {
 	
 	// Load WebENGINE
 	if(!@include_once('../includes/webengine.php')) throw new Exception('Could not load WebEngine.');
+	header('Cache-Control: no-store, private');
+	header('Pragma: no-cache');
+	header('Referrer-Policy: no-referrer');
+	header('X-Content-Type-Options: nosniff');
 
-	// Check if user is logged in
-	if(!isLoggedIn()) { redirect(); }
-
-	// Check if user has access
-	if(!canAccessAdminCP($_SESSION['username'])) { redirect(); }
+	if(!isAdmincpAuthenticated()) { header('Location: auth.php'); exit; }
+	if(isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+		$postedCsrfToken = isset($_POST['csrf_token']) && is_string($_POST['csrf_token']) ? $_POST['csrf_token'] : '';
+		if(!webengineValidateCsrf($postedCsrfToken)) {
+			http_response_code(403);
+			exit('Solicitud no válida.');
+		}
+	}
+	$admincpCsrfToken = webengineCsrfToken();
+	ob_start(function($html) use ($admincpCsrfToken) {
+		if(!is_string($html) || $html === '') return $html;
+		$result = preg_replace_callback('/(<form\b([^>]*)>)(.*?)(<\/form\s*>)/is', function($matches) use ($admincpCsrfToken) {
+			$formAttributes = $matches[2];
+			$formContent = $matches[3];
+			if(!preg_match('/\bmethod\s*=\s*(?:"post"|\'post\'|post(?=\s|>))/i', $formAttributes)) return $matches[0];
+			if(preg_match('/\bname\s*=\s*(?:"csrf_token"|\'csrf_token\'|csrf_token(?=\s|>))/i', $formContent)) return $matches[0];
+			if(preg_match('/\baction\s*=\s*(["\'])(.*?)\1/i', $formAttributes, $action)) {
+				$actionValue = trim(html_entity_decode($action[2], ENT_QUOTES, 'UTF-8'));
+				if(preg_match('/^(?:(?:https?:)?\/\/|\\\\|[a-z][a-z0-9+.-]*:)/i', $actionValue)) return $matches[0];
+			}
+			$csrfField = '<input type="hidden" name="csrf_token" value="' . htmlspecialchars($admincpCsrfToken, ENT_QUOTES, 'UTF-8') . '">';
+			return $matches[1] . $csrfField . $formContent . $matches[4];
+		}, $html);
+		return is_string($result) ? $result : $html;
+	});
 
 	// Load AdminCP Tools
 	if(!@include_once(__PATH_ADMINCP_INC__ . 'functions.php')) throw new Exception('Could not load AdminCP functions.');
@@ -77,7 +101,7 @@ $admincpSidebar = array(
 		"topvotes" => "Top Voters",
 	), "fa-money-bill-wave"),
 	array("Website Configuration", array(
-		"admincp_access" => "AdminCP Access",
+		"admincp_security" => "Seguridad AdminCP",
 		"connection_settings" => "Connection Settings",
 		"website_settings" => "Website Settings",
 		"template_selector" => "Template Selector",
@@ -88,6 +112,7 @@ $admincpSidebar = array(
 	array("Tools", array(
 		"cachemanager" => "Cache Manager",
 		"cronmanager" => "Cron Job Manager",
+		"payment_migration" => "Migración de pagos",
 	), "fa-wrench"),
 	array("Languages", array(
 		"phrases" => "Phrase List",
@@ -102,6 +127,7 @@ $admincpSidebar = array(
 <html lang="en">
 <head>
     <meta charset="utf-8">
+    <meta name="csrf-token" content="<?php echo htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8'); ?>">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="WebEngine AdminCP 2.0">
     <meta name="author" content="Lautaro Angelico">
@@ -134,7 +160,7 @@ $admincpSidebar = array(
 
             <ul class="nav navbar-top-links navbar-right">
                 <li><a href="<?php echo __BASE_URL__; ?>" target="_blank"><i class="fa fa-fw fa-home"></i> Website Home</a></li>
-                <li><a href="<?php echo __BASE_URL__; ?>logout/"><i class="fa fa-fw fa-power-off"></i> Log Out</a></li>
+				<li><form action="logout.php" method="post" style="display:inline;"><input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8'); ?>"><button type="submit" class="btn btn-link"><i class="fa fa-fw fa-power-off"></i> Salir del AdminCP</button></form></li>
             </ul>
 
             <div class="navbar-default sidebar" role="navigation">
@@ -249,6 +275,27 @@ $admincpSidebar = array(
 				"info":				true
 			});
 		} );
+	</script>
+	<script>
+	(function() {
+		const nativeFetch = window.fetch.bind(window);
+		const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+		window.fetch = function(input, options) {
+			options = options || {};
+			const requestUrl = new URL(typeof input === 'string' ? input : input.url, window.location.href);
+			const method = String(options.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+			if(requestUrl.pathname.indexOf('/admincp/ajax/') !== -1 && method === 'POST') {
+				if(options.body instanceof FormData) {
+					if(!options.body.has('csrf_token')) options.body.append('csrf_token', csrfToken);
+				} else if(options.body instanceof URLSearchParams) {
+					if(!options.body.has('csrf_token')) options.body.append('csrf_token', csrfToken);
+				} else if(typeof options.body === 'string' && !/(?:^|&)csrf_token=/.test(options.body)) {
+					options.body += (options.body ? '&' : '') + 'csrf_token=' + encodeURIComponent(csrfToken);
+				}
+			}
+			return nativeFetch(input, options);
+		};
+	})();
 	</script>
 </body>
 </html>

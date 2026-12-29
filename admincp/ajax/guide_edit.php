@@ -1,44 +1,45 @@
 <?php
-// Activar errores
-ini_set('display_errors', 1);
-ini_set('display_startup_errors', 1);
-error_reporting(E_ALL);
 
-// Verificar sesión admin
-session_start();
-if(!isset($_SESSION['admincp_user'])) {
+header('Content-Type: application/json; charset=utf-8');
+require_once(__DIR__ . '/../../includes/ajax_bootstrap.php');
+require_once(__DIR__ . '/../../includes/classes/class.guides.php');
+
+if($_SERVER['REQUEST_METHOD'] !== 'POST' || !isAdmincpAuthenticated()) {
     http_response_code(403);
-    echo json_encode(['status' => 'error', 'message' => 'No autorizado.']);
+    echo json_encode(array('status' => 'error', 'message' => 'No autorizado.'));
+    exit;
+}
+if(!webengineValidateCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) {
+    http_response_code(403);
+    echo json_encode(array('status' => 'error', 'message' => 'Solicitud no válida.'));
     exit;
 }
 
-// Includes
-require_once('../../includes/config.php');
-require_once('../../includes/functions.php');
-require_once('../../includes/classes/class.guides.php');
-
-header('Content-Type: application/json');
+if(!isset($_POST['id'], $_POST['title'], $_POST['content'], $_POST['author'], $_POST['date'])
+    || !is_string($_POST['id']) || !ctype_digit($_POST['id']) || (int)$_POST['id'] <= 0
+    || !is_string($_POST['title']) || trim($_POST['title']) === '' || strlen($_POST['title']) > 255 || preg_match('//u', $_POST['title']) !== 1
+    || !is_string($_POST['content']) || trim($_POST['content']) === '' || strlen($_POST['content']) > 200000 || preg_match('//u', $_POST['content']) !== 1
+    || !is_string($_POST['author']) || strlen($_POST['author']) > 120 || preg_match('//u', $_POST['author']) !== 1
+    || !is_string($_POST['date']) || strlen($_POST['date']) > 64) {
+    http_response_code(400);
+    echo json_encode(array('status' => 'error', 'message' => 'Faltan datos válidos.'));
+    exit;
+}
 
 try {
-    if(!isset($_POST['id'], $_POST['title'], $_POST['content'], $_POST['author'], $_POST['date']))
-        throw new Exception('Faltan datos obligatorios.');
-
-    $guideId = (int)$_POST['id'];
-    $title = $_POST['title'];
-    $content = $_POST['content'];
-    $author = $_POST['author'];
-    $date = $_POST['date'];
-
-    $Guides = new Guides();
-
-    if(!$Guides->isGuidesDirWritable())
-        throw new Exception('La carpeta de guías no es escribible.');
-
-    $Guides->editGuides($guideId, $title, $content, $author, 0, $date);
-    $Guides->cacheGuides();
-    $Guides->updateGuidesCacheIndex();
-
-    echo json_encode(['status' => 'success', 'message' => '✅ Guía actualizada correctamente.']);
-} catch(Exception $e) {
-    echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    $guides = new Guides();
+    if(!$guides->isGuidesDirWritable()) {
+        throw new RuntimeException('La carpeta de guías no está disponible para escritura.');
+    }
+    if(!$guides->editGuides((int)$_POST['id'], trim($_POST['title']), $_POST['content'], trim($_POST['author']), 0, trim($_POST['date']))) {
+        http_response_code(400);
+        echo json_encode(array('status' => 'error', 'message' => 'No se pudo actualizar la guía.'));
+        exit;
+    }
+    $guides->cacheGuides();
+    $guides->updateGuidesCacheIndex();
+    echo json_encode(array('status' => 'success', 'message' => 'Guía actualizada correctamente.'));
+} catch(Exception $exception) {
+    http_response_code(500);
+    echo json_encode(array('status' => 'error', 'message' => 'No se pudo actualizar la guía.'));
 }

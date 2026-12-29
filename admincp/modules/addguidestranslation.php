@@ -1,10 +1,25 @@
 <?php
-require_once('../../includes/config.php');
+if(!defined('access')) define('access', 'admincp');
+require_once(__DIR__ . '/../../includes/webengine.php');
+header('Cache-Control: no-store, private');
+header('Pragma: no-cache');
+header('Referrer-Policy: no-referrer');
 
-if (!isset($_GET['id']) || !is_numeric($_GET['id'])) die('ID inválido');
-$guideId = intval($_GET['id']);
+if(!isAdmincpAuthenticated()) {
+	header('Location: ../auth.php');
+	exit;
+}
+
+if(!isset($_GET['id']) || !is_string($_GET['id']) || !ctype_digit($_GET['id']) || (int)$_GET['id'] <= 0) {
+	http_response_code(400);
+	exit('ID inválido.');
+}
+$guideId = (int)$_GET['id'];
 $guidePath = __DIR__ . '/../../guides/' . $guideId . '.json';
-if (!file_exists($guidePath)) die('Guía no encontrada');
+if (!is_file($guidePath)) {
+	http_response_code(404);
+	exit('Guía no encontrada.');
+}
 
 ?>
 <!DOCTYPE html>
@@ -25,6 +40,8 @@ if (!file_exists($guidePath)) die('Guía no encontrada');
 
   <form id="translationForm">
     <input type="hidden" name="guides_id" value="<?php echo $guideId; ?>">
+    <input type="hidden" name="translation_mode" value="create">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars(webengineCsrfToken(), ENT_QUOTES, 'UTF-8'); ?>">
 
     <div class="mb-3">
       <label for="language" class="form-label">Idioma (ej: en, es, pt)</label>
@@ -42,7 +59,7 @@ if (!file_exists($guidePath)) die('Guía no encontrada');
     </div>
 
     <button type="submit" class="btn btn-primary">Guardar Traducción</button>
-    <a href="manageguides.php" class="btn btn-secondary">Volver</a>
+    <a href="<?php echo htmlspecialchars(__RELATIVE_ROOT__ . 'admincp/?module=manageguides', ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-secondary">Volver</a>
   </form>
 </div>
 
@@ -51,15 +68,16 @@ document.getElementById('translationForm').addEventListener('submit', function(e
   e.preventDefault();
   let formData = new FormData(this);
 
-  fetch('../ajax/save_translation.php', {
+  const endpoint = <?php echo json_encode(__RELATIVE_ROOT__ . 'admincp/ajax/save_translation.php', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
+  fetch(endpoint, {
     method: 'POST',
     body: formData
   })
   .then(res => res.json())
   .then(data => {
     if(data.success) {
-      alert('Traducción guardada.');
-      window.location.href = 'manageguides.php';
+      alert(data.warning || 'Traducción guardada.');
+      window.location.href = <?php echo json_encode(__RELATIVE_ROOT__ . 'admincp/?module=manageguides', JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT); ?>;
     } else {
       alert('Error: ' + data.message);
     }
