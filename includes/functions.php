@@ -14,6 +14,7 @@
  */
 
 require_once(__DIR__ . '/classes/class.publicorigin.php');
+require_once(__DIR__ . '/classes/class.admincpauth.php');
 require_once(__DIR__ . '/session.php');
 
 function check_value($value) {
