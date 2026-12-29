@@ -156,7 +156,8 @@ if(!@include_once(__PATH_CONFIGS__ . $webengine['file_compatibility'][strtolower
 
 # CMS Status
 if(!$config['system_active'] && access != 'cron' && access != 'admincp') {
-	if(!array_key_exists($_SESSION['username'], $config['admins'])) {
+	$sessionUsername = isset($_SESSION['username']) && is_string($_SESSION['username']) ? $_SESSION['username'] : '';
+	if(!canAccessAdminCP($sessionUsername)) {
 		header('Location: ' . $config['maintenance_page']);
 		die();
 	}

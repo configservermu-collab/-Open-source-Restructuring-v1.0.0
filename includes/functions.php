@@ -13,6 +13,8 @@
  * http://opensource.org/licenses/MIT
  */
 
+require_once(__DIR__ . '/classes/class.publicorigin.php');
+
 function check_value($value) {
 	if(!isset($value)) {
 		return false;
@@ -174,7 +176,8 @@ function debug($value) {
 
 function canAccessAdminCP($username) {
 	if(!check_value($username)) return;
-	if(array_key_exists($username, config('admins',true))) return true;
+	$admins = config('admins', true);
+	if(is_array($admins) && (array_key_exists($username, $admins) || in_array($username, $admins, true))) return true;
 	return false;
 }
 
